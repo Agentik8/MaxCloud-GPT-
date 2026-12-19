@@ -47,6 +47,7 @@ class MainActivity : AppCompatActivity() {
 
         binding.pickButton.setOnClickListener { picker.launch(arrayOf("*/*")) }
         binding.clearButton.setOnClickListener { UploadManager.clearFinished() }
+        binding.copyDiagnosticsButton.setOnClickListener { Diagnostics.copy(this) }
         binding.logoutButton.setOnClickListener {
             UploadManager.logout()
             startActivity(Intent(this, LoginActivity::class.java))
@@ -103,7 +104,6 @@ class MainActivity : AppCompatActivity() {
             }
             else -> return
         }
-        // Чтобы повторно не обработать тот же intent при повороте экрана.
         intent.action = Intent.ACTION_MAIN
         if (uris.isNotEmpty()) enqueue(uris, persist = false)
     }
