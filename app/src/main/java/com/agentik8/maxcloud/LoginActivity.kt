@@ -15,7 +15,10 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 class LoginActivity : AppCompatActivity() {
-    companion object { private const val REQUEST_CAPTCHA = 701 }
+    companion object {
+        private const val REQUEST_CAPTCHA = 701
+        private const val STATE_CAPTCHA_PHONE = "pending_captcha_phone"
+    }
     private lateinit var binding: ActivityLoginBinding
 
     private var client: MaxClient? = null
@@ -32,6 +35,12 @@ class LoginActivity : AppCompatActivity() {
         binding.confirmButton.setOnClickListener { confirm() }
         binding.tokenButton.setOnClickListener { loginWithToken() }
         binding.copyDiagnosticsButton.setOnClickListener { Diagnostics.copy(this) }
+        pendingCaptchaPhone = savedInstanceState?.getString(STATE_CAPTCHA_PHONE)
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        outState.putString(STATE_CAPTCHA_PHONE, pendingCaptchaPhone)
+        super.onSaveInstanceState(outState)
     }
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
@@ -100,8 +109,7 @@ class LoginActivity : AppCompatActivity() {
         if (error is MaxApiException && error.code.startsWith("captcha.validation-")) {
             return "Max отклонил проверку CAPTCHA при запросе авторизации " +
                 "(код ${error.code}, операция 17). Повторная отправка запроса не устранит эту ошибку. " +
-                "Войдите на https://web.max.ru через официальный браузер, завершите проверку " +
-                "и, если доступно, используйте вход по токену в приложении. " +
+                "Проверьте соединение и повторите проверку внутри приложения. " +
                 "Не передавайте токен другим людям."
         }
         return error.message ?: error.toString()
