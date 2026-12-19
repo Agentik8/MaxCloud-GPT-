@@ -57,6 +57,10 @@ sealed class CodeResult {
     data class Password(val trackId: String, val hint: String?) : CodeResult()
 }
 
+/** The server has expired or removed the resumable upload slot. */
+private class UploadSessionExpiredException(val httpCode: Int) :
+    IOException("Сессия загрузки больше не существует (HTTP $httpCode)")
+
 /** A resumable upload slot returned by Max; keep it across network retries. */
 data class UploadSession(val url: String, val fileId: Long)
 
@@ -477,16 +481,18 @@ class MaxClient(
         onProgress: (Long) -> Unit,
     ) {
         uploadCancelled = false
-        // Reuse the same signed URL/fileId after a network interruption. A new slot is
-        // requested only for a genuinely new upload, never for an ordinary retry.
-        val currentSession = session ?: run {
-            val upload = request(
-                OP_FILE_UPLOAD,
-                JSONObject().put("count", 1).put("type", 0).put("uploaderType", 0).put("profile", false),
-            )
-            val info = upload.optJSONArray("info")?.optJSONObject(0)
-                ?: throw MaxApiException("no.upload", "Max не выдал адрес загрузки")
-            UploadSession(info.getString("url"), info.getLong("fileId")).also(onSessionCreated)
+        // Reuse the existing slot only while Max still recognizes it.
+        var currentSession = session ?: requestUploadSession().also(onSessionCreated)
+        var resumeExistingSession = session != null
+        if (resumeExistingSession) {
+            try {
+                queryUploadStatus(currentSession.url, size)
+            } catch (e: UploadSessionExpiredException) {
+                // A 404 means the signed upload slot no longer exists. It cannot be resumed.
+                currentSession = requestUploadSession().also(onSessionCreated)
+                resumeExistingSession = false
+                onProgress(0L)
+            }
         }
         val url = currentSession.url
         val fileId = currentSession.fileId
@@ -495,7 +501,7 @@ class MaxClient(
         activeUploadWaiter = waiter
         fileWaiters[fileId] = waiter
         try {
-            uploadResumable(url, openStream, name, size, resumeExistingSession = session != null, onProgress = onProgress)
+            uploadResumable(url, openStream, name, size, resumeExistingSession = resumeExistingSession, onProgress = onProgress)
             if (readyFiles.remove(fileId)) waiter.complete(Unit)
             try {
                 withTimeout(90_000) { waiter.await() }
@@ -514,6 +520,16 @@ class MaxClient(
      * Upload in bounded chunks. If a request is interrupted, query the existing upload URL
      * and continue from the server's confirmed offset rather than creating a new upload.
      */
+    private suspend fun requestUploadSession(): UploadSession {
+        val upload = request(
+            OP_FILE_UPLOAD,
+            JSONObject().put("count", 1).put("type", 0).put("uploaderType", 0).put("profile", false),
+        )
+        val info = upload.optJSONArray("info")?.optJSONObject(0)
+            ?: throw MaxApiException("no.upload", "Max не выдал адрес загрузки")
+        return UploadSession(info.getString("url"), info.getLong("fileId"))
+    }
+
     private suspend fun uploadResumable(
         url: String,
         openStream: () -> InputStream,
@@ -570,6 +586,9 @@ class MaxClient(
                 throw IOException("Сервер не может продолжить эту сессию (HTTP ${response.code})")
             }
             if (!response.isSuccessful) {
+                if (response.code == 404 || response.code == 410) {
+                    throw UploadSessionExpiredException(response.code)
+                }
                 throw IOException("Не удалось проверить загрузку (HTTP ${response.code})")
             }
 
