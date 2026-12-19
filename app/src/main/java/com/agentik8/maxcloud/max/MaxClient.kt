@@ -495,7 +495,7 @@ class MaxClient(
         activeUploadWaiter = waiter
         fileWaiters[fileId] = waiter
         try {
-            uploadResumable(url, openStream, name, size, onProgress)
+            uploadResumable(url, openStream, name, size, resumeExistingSession = session != null, onProgress = onProgress)
             if (readyFiles.remove(fileId)) waiter.complete(Unit)
             try {
                 withTimeout(90_000) { waiter.await() }
@@ -519,10 +519,14 @@ class MaxClient(
         openStream: () -> InputStream,
         name: String,
         size: Long,
+        resumeExistingSession: Boolean,
         onProgress: (Long) -> Unit,
     ) {
         if (size <= 0L) throw IOException("Некорректный размер файла")
-        var offset = 0L
+        // A retry starts by asking Max for its confirmed offset. Never assume that
+        // locally written bytes reached the server before the connection failed.
+        var offset = if (resumeExistingSession) queryUploadStatus(url, size).nextOffset else 0L
+        onProgress(offset)
         var attempts = 0
         while (offset < size) {
             if (uploadCancelled) throw IOException("Загрузка отменена")
