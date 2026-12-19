@@ -65,7 +65,7 @@ class UploadAdapter(
             Status.QUEUED -> "В очереди · ${formatSize(item.size)}"
             Status.UPLOADING -> {
                 val percent = if (item.size > 0) (item.sent * 100 / item.size).toInt() else 0
-                "Загрузка $percent% · ${formatSize(item.sent)} из ${formatSize(item.size)} · %.2f МБ/с".format(Locale.getDefault(), speed)
+                "Загрузка $percent%% · ${formatSize(item.sent)} из ${formatSize(item.size)} · %.2f МБ/с".format(Locale.getDefault(), speed)
             }
             Status.DONE -> "✓ В Избранном · ${formatSize(item.size)}"
             Status.ERROR -> "Ошибка: ${item.error ?: "неизвестная"} · нажмите, чтобы повторить"
