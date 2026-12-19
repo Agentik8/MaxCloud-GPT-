@@ -40,7 +40,14 @@ class MaxApiException(val code: String, message: String) : Exception(message)
 /** Токен не принят сервером — нужен повторный вход. */
 class AuthException(message: String) : Exception(message)
 
-data class CloudFile(val fileId: Long, val messageId: Long, val name: String, val size: Long)
+data class CloudFile(
+    val fileId: Long,
+    val messageId: Long,
+    val name: String,
+    val size: Long,
+    /** Время сообщения в мс (0 — неизвестно). */
+    val time: Long = 0L,
+)
 
 sealed class CodeResult {
     data class Token(val value: String) : CodeResult()
@@ -392,6 +399,7 @@ class MaxClient(
             val wrapper = messages.optJSONObject(i) ?: continue
             val message = wrapper.optJSONObject("message") ?: wrapper
             val messageId = message.optLong("id", wrapper.optLong("id"))
+            val time = message.optLong("time", wrapper.optLong("time", 0L))
             val attaches = message.optJSONArray("attaches") ?: continue
             for (j in 0 until attaches.length()) {
                 val attach = attaches.optJSONObject(j) ?: continue
@@ -401,7 +409,7 @@ class MaxClient(
                     if (files.isEmpty()) Diagnostics.cloudShape = attachShape(attach)
                     val name = displayName(attach)
                     val size = attach.optLong("size", -1L)
-                    if (fileId != 0L) files.add(CloudFile(fileId, messageId, name, size))
+                    if (fileId != 0L) files.add(CloudFile(fileId, messageId, name, size, time))
                 }
             }
         }

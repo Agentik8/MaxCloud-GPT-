@@ -37,36 +37,34 @@
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="12dp"
-        android:text="@string/main_pick" />
+        android:minHeight="56dp"
+        android:text="@string/main_pick"
+        android:textSize="16sp" />
 
-    <Button
-        android:id="@+id/cloudButton"
-        style="?attr/materialButtonOutlinedStyle"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Файлы в облаке" />
-
-    <Button
-        android:id="@+id/clearButton"
-        style="?attr/materialButtonOutlinedStyle"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="Очистить завершённые" />
-
-    <Button
-        android:id="@+id/logoutButton"
-        style="?attr/materialButtonOutlinedStyle"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:text="@string/main_logout" />
-
-    <Button
-        android:id="@+id/copyDiagnosticsButton"
-        style="?attr/materialButtonOutlinedStyle"
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:text="Скопировать диагностику" />
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/cloudButton"
+            style="@style/Widget.Material3.Button.TonalButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginEnd="4dp"
+            android:layout_weight="1"
+            android:text="Облако" />
+
+        <Button
+            android:id="@+id/clearButton"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="4dp"
+            android:layout_weight="1"
+            android:text="Очистить" />
+    </LinearLayout>
 
     <TextView
         android:id="@+id/emptyText"
@@ -82,5 +80,28 @@
         android:layout_height="0dp"
         android:layout_marginTop="8dp"
         android:layout_weight="1" />
+
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal">
+
+        <Button
+            android:id="@+id/copyDiagnosticsButton"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="Диагностика" />
+
+        <Button
+            android:id="@+id/logoutButton"
+            style="@style/Widget.Material3.Button.TextButton"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:text="@string/main_logout"
+            android:textColor="#DC2626" />
+    </LinearLayout>
 </LinearLayout>
 </androidx.swiperefreshlayout.widget.SwipeRefreshLayout>
