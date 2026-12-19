@@ -109,6 +109,11 @@ object UploadManager {
                             return@launch
                         }
                         update(id) { it.copy(status = Status.QUEUED, file = staged, size = staged.length()) }
+                        if (cancelledIds.remove(id)) {
+                            staged.delete()
+                            update(id) { it.copy(status = Status.CANCELLED, file = null, error = null) }
+                            return@launch
+                        }
                         queue.trySend(id)
                     } catch (e: CancellationException) {
                         throw e
@@ -271,6 +276,11 @@ object UploadManager {
                         lastEmit = now
                         update(id) { it.copy(sent = sent) }
                     }
+                }
+                if (cancelledIds.remove(id)) {
+                    item.file?.delete()
+                    update(id) { it.copy(status = Status.CANCELLED, file = null, error = null) }
+                    return
                 }
                 item.file?.delete()
                 update(id) { it.copy(status = Status.DONE, sent = it.size, file = null, error = null) }
