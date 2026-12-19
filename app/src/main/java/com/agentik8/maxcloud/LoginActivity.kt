@@ -1,6 +1,7 @@
 package com.agentik8.maxcloud
 
 import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
@@ -87,13 +88,35 @@ class LoginActivity : AppCompatActivity() {
             return@launchBusy
         }
         binding.statusText.text = "Подключаемся к Max…"
-        client?.close()
-        val c = newClient()
-        c.connect()
-        c.hello()
-        authToken = c.startAuth(phone)
-        client = c
+        var c = client
+        if (c == null || !c.isConnected) {
+            c?.close()
+            c = newClient()
+            c.connect()
+            c.hello()
+            client = c
+        }
+        val captchaToken = binding.captchaTokenInput.text.toString().trim()
+        try {
+            authToken = c.startAuth(phone, captchaToken.takeIf { it.isNotEmpty() })
+        } catch (e: MaxApiException) {
+            if (!e.code.startsWith("captcha.validation-")) throw e
+            val captchaLink = c.requestAuthCaptcha(phone)
+            val uri = Uri.parse(captchaLink)
+            if (uri.scheme != "https" || uri.host != "id.vk.ru") {
+                throw MaxApiException("captcha.invalid-link", "MAX вернул недопустимую ссылку CAPTCHA")
+            }
+            binding.captchaTokenInput.text?.clear()
+            binding.captchaTokenInput.visibility = View.VISIBLE
+            startActivity(Intent(Intent.ACTION_VIEW, uri))
+            binding.statusText.text =
+                "Откройте CAPTCHA от VK ID в браузере и завершите проверку. " +
+                "Если страница предоставит captchaToken, вставьте его сюда и нажмите «Запросить SMS» ещё раз. " +
+                "Если токен не отображается, войдите на web.max.ru и используйте вход по токену ниже."
+            return@launchBusy
+        }
         passwordTrackId = null
+        binding.captchaTokenInput.visibility = View.GONE
         binding.codeInput.visibility = View.VISIBLE
         binding.confirmButton.visibility = View.VISIBLE
         binding.passwordInput.visibility = View.GONE
