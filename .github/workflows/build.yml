@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main, release/v1.8]
+    branches: [main, release/v1.8, feature/resumable-upload-v1.9]
   pull_request:
     branches: [main]
   workflow_dispatch:
