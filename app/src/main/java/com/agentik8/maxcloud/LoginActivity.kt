@@ -236,6 +236,11 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private suspend fun finishLogin(token: String) {
+        // Сообщаем менеджеру паролей об успешном входе (чтобы он предложил сохранить пароль),
+        // пока введённое значение ещё в поле.
+        if (android.os.Build.VERSION.SDK_INT >= 26) {
+            getSystemService(android.view.autofill.AutofillManager::class.java)?.commit()
+        }
         binding.tokenInput.setText("")
         binding.codeInput.setText("")
         binding.passwordInput.setText("")

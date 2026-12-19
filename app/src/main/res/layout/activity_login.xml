@@ -37,7 +37,8 @@
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
                 android:hint="@string/login_hint_phone"
-                android:importantForAutofill="no"
+                android:importantForAutofill="yes"
+            android:autofillHints="phoneNational"
                 android:inputType="phone" />
         </LinearLayout>
 
@@ -53,7 +54,8 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
             android:hint="@string/login_hint_code"
-            android:importantForAutofill="no"
+            android:importantForAutofill="yes"
+            android:autofillHints="smsOTPCode"
             android:inputType="number"
             android:visibility="gone" />
 
@@ -62,7 +64,8 @@
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:hint="@string/login_hint_password"
-            android:importantForAutofill="no"
+            android:importantForAutofill="yes"
+            android:autofillHints="password"
             android:inputType="textPassword"
             android:visibility="gone" />
 
