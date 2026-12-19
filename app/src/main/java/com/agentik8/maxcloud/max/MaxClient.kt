@@ -253,7 +253,7 @@ class MaxClient(
             .put("deviceName", "Chrome")
             .put("headerUserAgent", USER_AGENT)
             .put("appVersion", APP_VERSION)
-            .put("screen", "1080x1920 1.0x")
+            .put("screen", "1920x1080 1.0x")
             .put("timezone", TimeZone.getDefault().id)
             .put("pushDeviceType", "WEBPUSH")
         request(

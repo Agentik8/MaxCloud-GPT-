@@ -194,6 +194,9 @@ class LoginActivity : AppCompatActivity() {
                 // Код принят — поле больше не нужно, прячем и стираем его.
                 binding.codeInput.setText("")
                 binding.codeInput.visibility = View.GONE
+                // На шаге пароля номер и «Получить код» не нужны.
+                binding.phoneRow.visibility = View.GONE
+                binding.sendCodeButton.visibility = View.GONE
                 binding.passwordInput.visibility = View.VISIBLE
                 binding.statusText.text = "Нужен пароль двухфакторной защиты" +
                     (result.hint?.takeIf { it.isNotEmpty() }?.let { " (подсказка: $it)" } ?: "")
