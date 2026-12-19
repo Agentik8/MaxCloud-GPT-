@@ -1,5 +1,8 @@
 package com.agentik8.maxcloud.max
 
+private const val UPLOAD_CHUNK_SIZE = 1024L * 1024L
+private const val MAX_RESUME_ATTEMPTS = 8
+
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -453,6 +456,12 @@ class MaxClient(
      * Загружает файл на сервер Max и отправляет его сообщением в «Избранное».
      * Файл уходит как документ, то есть без сжатия и потери качества.
      */
+    private data class UploadStatus(val nextOffset: Long)
+
+    /**
+     * Uploads a file using Max resumable upload protocol. The same upload URL is kept
+     * after network errors; GET on that URL tells us the last byte accepted by the server.
+     */
     suspend fun sendFileToFavorites(
         openStream: () -> InputStream,
         name: String,
@@ -472,12 +481,12 @@ class MaxClient(
         activeUploadWaiter = waiter
         fileWaiters[fileId] = waiter
         try {
-            withContext(Dispatchers.IO) { post(url, openStream, name, size, onProgress) }
+            uploadResumable(url, openStream, name, size, onProgress)
             if (readyFiles.remove(fileId)) waiter.complete(Unit)
             try {
                 withTimeout(90_000) { waiter.await() }
             } catch (e: TimeoutCancellationException) {
-                // Уведомление не пришло — всё равно пробуем отправить, ниже есть повторы.
+                // Некоторые версии сервера не присылают NOTIF_ATTACH; отправка всё равно проверит готовность.
             }
         } finally {
             fileWaiters.remove(fileId)
@@ -487,11 +496,116 @@ class MaxClient(
         sendMessage(fileId)
     }
 
-    private fun post(
+    /**
+     * Upload in bounded chunks. If a request is interrupted, query the existing upload URL
+     * and continue from the server's confirmed offset rather than creating a new upload.
+     */
+    private suspend fun uploadResumable(
         url: String,
         openStream: () -> InputStream,
         name: String,
         size: Long,
+        onProgress: (Long) -> Unit,
+    ) {
+        if (size <= 0L) throw IOException("Некорректный размер файла")
+        var offset = 0L
+        var attempts = 0
+        while (offset < size) {
+            val chunkLength = minOf(UPLOAD_CHUNK_SIZE, size - offset)
+            try {
+                postRange(url, openStream, name, size, offset, chunkLength, onProgress)
+                offset += chunkLength
+                onProgress(offset)
+                attempts = 0
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                if (++attempts > MAX_RESUME_ATTEMPTS) {
+                    throw IOException("Не удалось продолжить загрузку после $MAX_RESUME_ATTEMPTS попыток: ${e.message}", e)
+                }
+                // Do not trust local bytes-written: the server may have received more or less.
+                val status = try {
+                    queryUploadStatus(url, size)
+                } catch (statusError: Exception) {
+                    throw IOException("Не удалось получить состояние прерванной загрузки: ${statusError.message}", e)
+                }
+                if (status.nextOffset !in 0L..size) {
+                    throw IOException("Сервер вернул некорректную позицию загрузки: ${status.nextOffset}")
+                }
+                offset = status.nextOffset
+                onProgress(offset)
+                delay((attempts * 1_000L).coerceAtMost(8_000L))
+            }
+        }
+    }
+
+    /** GET upload URL: Max returns the confirmed last uploaded byte / offset. */
+    private fun queryUploadStatus(url: String, expectedSize: Long): UploadStatus {
+        if (!url.startsWith("https://", ignoreCase = true)) {
+            throw IOException("Сервер выдал небезопасный адрес загрузки")
+        }
+        val request = Request.Builder().url(url).get().build()
+        http.newCall(request).execute().use { response ->
+            if (response.code == 416 || response.code >= 500) {
+                throw IOException("Сервер не может продолжить эту сессию (HTTP ${response.code})")
+            }
+            if (!response.isSuccessful) {
+                throw IOException("Не удалось проверить загрузку (HTTP ${response.code})")
+            }
+
+            val range = response.header("Range") ?: response.header("Content-Range")
+            if (!range.isNullOrBlank()) {
+                val match = Regex("(?:bytes[= ]*)?0-(\\d+)", RegexOption.IGNORE_CASE).find(range)
+                if (match != null) {
+                    val lastByte = match.groupValues[1].toLongOrNull()
+                        ?: throw IOException("Некорректный Range от сервера")
+                    return UploadStatus((lastByte + 1L).coerceAtMost(expectedSize))
+                }
+            }
+
+            val raw = response.body?.string().orEmpty()
+            if (raw.isBlank()) throw IOException("Сервер не вернул позицию загрузки")
+            val json = try { JSONObject(raw) } catch (e: Exception) {
+                throw IOException("Не удалось разобрать состояние загрузки", e)
+            }
+            val candidates = listOf(json, json.optJSONObject("data"), json.optJSONObject("result"))
+                .filterNotNull()
+            for (obj in candidates) {
+                val serverSize = listOf("size", "fileSize", "totalSize").firstNotNullOfOrNull { key ->
+                    if (obj.has(key) && !obj.isNull(key)) obj.optLong(key, -1L).takeIf { it > 0L } else null
+                }
+                if (serverSize != null && serverSize != expectedSize) {
+                    throw IOException("Размер файла на сервере не совпадает с исходным")
+                }
+                val countKeys = listOf("uploadedBytes", "bytesUploaded", "uploadedSize", "sizeUploaded", "offset", "position", "nextOffset")
+                for (key in countKeys) {
+                    if (obj.has(key) && !obj.isNull(key)) {
+                        val value = obj.optLong(key, -1L)
+                        if (value >= 0L) return UploadStatus(value.coerceAtMost(expectedSize))
+                    }
+                }
+                val lastByteKeys = listOf("lastByte", "lastUploadedByte", "last_uploaded_byte", "byte", "uploaded")
+                for (key in lastByteKeys) {
+                    if (obj.has(key) && !obj.isNull(key)) {
+                        val value = obj.optLong(key, -1L)
+                        if (value >= 0L) {
+                            val next = if (key == "uploaded") value else value + 1L
+                            return UploadStatus(next.coerceAtMost(expectedSize))
+                        }
+                    }
+                }
+            }
+            throw IOException("В ответе Max не найден последний принятый байт")
+        }
+    }
+
+    private fun postRange(
+        url: String,
+        openStream: () -> InputStream,
+        name: String,
+        size: Long,
+        offset: Long,
+        length: Long,
         onProgress: (Long) -> Unit,
     ) {
         if (!url.startsWith("https://", ignoreCase = true)) {
@@ -500,17 +614,27 @@ class MaxClient(
         val encodedName = URLEncoder.encode(name, "UTF-8").replace("+", "%20")
         val body = object : RequestBody() {
             override fun contentType() = "application/octet-stream".toMediaType()
-            override fun contentLength() = size
+            override fun contentLength() = length
             override fun writeTo(sink: BufferedSink) {
                 openStream().use { input ->
+                    var skip = offset
+                    while (skip > 0L) {
+                        val skipped = input.skip(skip)
+                        if (skipped > 0L) {
+                            skip -= skipped
+                        } else {
+                            if (input.read() < 0) throw IOException("Не удалось перейти к позиции продолжения")
+                            skip--
+                        }
+                    }
                     val buffer = ByteArray(64 * 1024)
-                    var total = 0L
-                    while (true) {
-                        val n = input.read(buffer)
-                        if (n < 0) break
+                    var written = 0L
+                    while (written < length) {
+                        val n = input.read(buffer, 0, minOf(buffer.size.toLong(), length - written).toInt())
+                        if (n < 0) throw IOException("Исходный файл изменился во время загрузки")
                         sink.write(buffer, 0, n)
-                        total += n
-                        onProgress(total)
+                        written += n
+                        onProgress(offset + written)
                     }
                 }
             }
@@ -518,14 +642,16 @@ class MaxClient(
         val request = Request.Builder()
             .url(url)
             .header("Content-Disposition", "attachment; filename=$encodedName")
-            .header("Content-Range", "0-${size - 1}/$size")
+            .header("Content-Length", length.toString())
+            // Max's upload endpoint expects the range without the optional "bytes " prefix.
+            .header("Content-Range", "$offset-${offset + length - 1}/$size")
             .post(body)
             .build()
         val call = http.newCall(request)
         activeUploadCall = call
         try {
             call.execute().use { response ->
-                if (!response.isSuccessful) {
+                if (response.code != 200 && response.code != 201) {
                     throw IOException("Сервер загрузки ответил ${response.code}")
                 }
             }
