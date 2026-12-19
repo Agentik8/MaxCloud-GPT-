@@ -1,5 +1,8 @@
 package com.agentik8.maxcloud.max
 
+private const val UPLOAD_CHUNK_SIZE = 1024L * 1024L
+private const val MAX_RESUME_ATTEMPTS = 8
+
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -454,11 +457,6 @@ class MaxClient(
      * Файл уходит как документ, то есть без сжатия и потери качества.
      */
     private data class UploadStatus(val nextOffset: Long)
-
-    private companion object UploadConstants {
-        const val UPLOAD_CHUNK_SIZE = 1024L * 1024L
-        const val MAX_RESUME_ATTEMPTS = 8
-    }
 
     /**
      * Uploads a file using Max resumable upload protocol. The same upload URL is kept
