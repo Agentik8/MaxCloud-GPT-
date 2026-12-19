@@ -16,13 +16,17 @@ class CloudFilesActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
         binding = ActivityCloudFilesBinding.inflate(layoutInflater)
         setContentView(binding.root)
-        binding.refreshButton.setOnClickListener { loadFiles() }
+        binding.swipeRefresh.setOnRefreshListener { loadFiles() }
+        binding.swipeRefresh.setOnChildScrollUpCallback { _, _ ->
+            binding.filesList.canScrollVertically(-1)
+        }
         loadFiles()
     }
 
     private fun loadFiles() {
         binding.progress.visibility = View.VISIBLE
         binding.emptyText.visibility = View.GONE
+        binding.swipeRefresh.isRefreshing = true
         binding.filesList.adapter = null
         lifecycleScope.launch {
             try {
@@ -42,7 +46,8 @@ class CloudFilesActivity : AppCompatActivity() {
                         "txt", "md", "log" -> "≡" to "ТЕКСТ"
                         else -> "▤" to (ext.uppercase(Locale.ROOT).ifBlank { "ФАЙЛ" })
                     }
-                    "$icon  $kind · ${file.name} · ${UploadAdapter.formatSize(file.size)}"
+                    val extensionBadge = if (ext.isNotBlank()) "[${ext.uppercase(Locale.ROOT)}]" else "[ФАЙЛ]"
+                    "$extensionBadge  $kind · ${file.name} · ${UploadAdapter.formatSize(file.size)}"
                 }
                 binding.filesList.adapter = ArrayAdapter(this@CloudFilesActivity, android.R.layout.simple_list_item_1, rows)
                 val knownSize = files.filter { it.size >= 0L }.sumOf { it.size }
@@ -62,6 +67,7 @@ class CloudFilesActivity : AppCompatActivity() {
                 binding.emptyText.visibility = View.VISIBLE
             } finally {
                 binding.progress.visibility = View.GONE
+                binding.swipeRefresh.isRefreshing = false
             }
         }
     }
