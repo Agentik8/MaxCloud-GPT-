@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main]
+    branches: [main, release/v1.8]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -66,8 +66,8 @@ jobs:
           name: MaxCloud-apk
           path: MaxCloud.apk
 
-      - name: Publish release "latest"
-        if: github.event_name == 'push'
+      - name: Publish release "latest" (main)
+        if: github.event_name == 'push' && github.ref_name == 'main'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
@@ -75,4 +75,19 @@ jobs:
           body: Свежая сборка MaxCloud. APK предыдущей версии не удаляется из релиза до успешной публикации новой версии.
           files: MaxCloud.apk
           overwrite_files: true
+          make_latest: true
+
+      - name: Publish versioned release v1.8
+        if: github.event_name == 'push' && github.ref_name == 'release/v1.8'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.8
+          name: MaxCloud 1.8
+          body: |
+            MaxCloud 1.8
+
+            Добавлены прогресс загрузки, процент выполнения и скорость передачи в уведомление.
+            Предыдущие релизы и APK сохранены.
+          files: MaxCloud.apk
+          overwrite_files: false
           make_latest: true
