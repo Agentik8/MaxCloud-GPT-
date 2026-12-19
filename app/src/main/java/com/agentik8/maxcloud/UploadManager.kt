@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.agentik8.maxcloud.max.AuthException
+import com.agentik8.maxcloud.max.CloudFile
 import com.agentik8.maxcloud.max.Http
 import com.agentik8.maxcloud.max.MaxApiException
 import com.agentik8.maxcloud.max.MaxClient
@@ -144,6 +145,8 @@ object UploadManager {
         }
         item.file?.delete()
     }
+
+    suspend fun fetchCloudFiles(): List<CloudFile> = ensureClient().fetchFavoritesFiles()
 
     fun consumeAuthRequired() {
         _authRequired.value = false
