@@ -11,8 +11,8 @@ android {
         applicationId = "com.agentik8.maxcloud"
         minSdk = 24
         targetSdk = 34
-        versionCode = 2
-        versionName = "1.1"
+        versionCode = 3
+        versionName = "1.2"
     }
 
     // Стабильная debug-подпись: сборки из CI ставятся поверх друг друга без удаления приложения.

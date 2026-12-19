@@ -19,6 +19,7 @@ class CloudAdapter : ListAdapter<CloudFile, CloudAdapter.Holder>(Diff) {
     override fun onBindViewHolder(holder: Holder, position: Int) {
         val file = getItem(position)
         holder.binding.nameText.text = file.name
+        FileBadge.bind(holder.binding.badgeText, file.name)
         holder.binding.infoText.text = "✓ В Избранном · ${UploadAdapter.formatSize(file.size)}"
     }
 

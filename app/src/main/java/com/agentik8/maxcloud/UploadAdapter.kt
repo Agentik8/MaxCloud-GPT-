@@ -23,6 +23,7 @@ class UploadAdapter(
         val item = getItem(position)
         val b = holder.binding
         b.nameText.text = item.name
+        FileBadge.bind(b.badgeText, item.name)
         b.infoText.text = when (item.status) {
             Status.STAGING -> "Подготовка…"
             Status.QUEUED -> "В очереди · ${formatSize(item.size)}"
