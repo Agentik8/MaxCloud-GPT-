@@ -41,4 +41,5 @@ jobs:
           name: MaxCloud — последняя сборка
           body: Свежая сборка MaxCloud. APK предыдущей версии не удаляется из релиза до успешной публикации новой версии.
           files: MaxCloud.apk
+          overwrite_files: true
           make_latest: true
