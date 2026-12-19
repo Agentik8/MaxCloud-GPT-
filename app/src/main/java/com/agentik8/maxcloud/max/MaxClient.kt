@@ -1,8 +1,5 @@
 package com.agentik8.maxcloud.max
 
-private const val UPLOAD_CHUNK_SIZE = 1024L * 1024L
-private const val MAX_RESUME_ATTEMPTS = 8
-
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -36,6 +33,9 @@ import java.net.URLEncoder
 import java.util.TimeZone
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicInteger
+
+private const val UPLOAD_CHUNK_SIZE = 1024L * 1024L
+private const val MAX_RESUME_ATTEMPTS = 8
 
 /** Ошибка, которую вернул сервер Max. */
 class MaxApiException(val code: String, message: String) : Exception(message)
