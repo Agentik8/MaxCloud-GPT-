@@ -70,6 +70,7 @@ class MaxClient(
         private const val OP_FILE_UPLOAD = 87
         private const val OP_AUTH_CHECK_PASSWORD = 115
         private const val OP_NOTIF_ATTACH = 136
+        private const val OP_CAPTCHA_REQUEST = 224
 
         /** Чат «Избранное» в Max имеет идентификатор 0. */
         private const val FAVORITES_CHAT_ID = 0L
@@ -257,11 +258,27 @@ class MaxClient(
         )
     }
 
-    /** Запрашивает SMS-код. Возвращает временный токен для [checkCode]. */
-    suspend fun startAuth(phone: String): String {
+    /** Получает официальную ссылку VK ID CAPTCHA для авторизации MAX. */
+    suspend fun requestAuthCaptcha(phone: String): String {
+        val response = request(
+            OP_CAPTCHA_REQUEST,
+            JSONObject().put("source", "auth").put("identifier", phone),
+        )
+        return response.optString("link", "").ifEmpty {
+            throw MaxApiException("captcha.no-link", "MAX не вернул ссылку CAPTCHA")
+        }
+    }
+
+    /** Запрашивает SMS-код. captchaToken передаётся только после прохождения CAPTCHA. */
+    suspend fun startAuth(phone: String, captchaToken: String? = null): String {
+        val payload = JSONObject()
+            .put("phone", phone)
+            .put("type", "START_AUTH")
+            .put("language", "ru")
+        if (!captchaToken.isNullOrBlank()) payload.put("captchaToken", captchaToken.trim())
         val response = request(
             OP_AUTH_REQUEST,
-            JSONObject().put("phone", phone).put("type", "START_AUTH"),
+            payload,
         )
         return response.optString("token", "").ifEmpty {
             throw MaxApiException("no.token", "Max не вернул токен подтверждения")
