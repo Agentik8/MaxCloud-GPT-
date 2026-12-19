@@ -9,6 +9,7 @@ import com.agentik8.maxcloud.max.CloudFile
 import com.agentik8.maxcloud.max.Http
 import com.agentik8.maxcloud.max.MaxApiException
 import com.agentik8.maxcloud.max.MaxClient
+import com.agentik8.maxcloud.max.UploadSession
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -54,6 +55,8 @@ object UploadManager {
     private val clientMutex = Mutex()
     private var client: MaxClient? = null
     private val cancelledIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
+    // Keep the server-issued upload slot while this process is alive so Retry resumes it.
+    private val uploadSessions = java.util.concurrent.ConcurrentHashMap<Long, UploadSession>()
 
     private val _items = MutableStateFlow<List<UploadItem>>(emptyList())
     val items: StateFlow<List<UploadItem>> = _items
@@ -150,7 +153,7 @@ object UploadManager {
     fun retry(id: Long) {
         val item = _items.value.firstOrNull { it.id == id } ?: return
         if (item.status != Status.ERROR) return
-        update(id) { it.copy(status = Status.QUEUED, error = null, sent = 0) }
+        update(id) { it.copy(status = Status.QUEUED, error = null) }
         queue.trySend(id)
     }
 
@@ -165,6 +168,7 @@ object UploadManager {
             client?.cancelUpload()
             scope.launch { resetClient() }
         }
+        uploadSessions.remove(id)
         item.file?.delete()
     }
 
@@ -182,6 +186,7 @@ object UploadManager {
     fun logout() {
         scope.launch { resetClient() }
         Prefs.token = null
+        uploadSessions.clear()
         _items.update { list ->
             list.forEach { it.file?.delete() }
             emptyList()
@@ -315,7 +320,7 @@ object UploadManager {
             return
         }
 
-        update(id) { it.copy(status = Status.UPLOADING, sent = 0, error = null) }
+        update(id) { it.copy(status = Status.UPLOADING, sent = if (uploadSessions.containsKey(id)) it.sent else 0, error = null) }
 
         var attempt = 0
         while (true) {
@@ -323,18 +328,26 @@ object UploadManager {
             try {
                 val c = ensureClient()
                 var lastEmit = 0L
-                c.sendFileToFavorites({ openStream(item) }, item.name, item.size) { sent ->
-                    val now = System.currentTimeMillis()
-                    if (now - lastEmit > 250 || sent >= item.size) {
-                        lastEmit = now
-                        update(id) { it.copy(sent = sent) }
-                    }
-                }
+                c.sendFileToFavorites(
+                    openStream = { openStream(item) },
+                    name = item.name,
+                    size = item.size,
+                    session = uploadSessions[id],
+                    onSessionCreated = { uploadSessions[id] = it },
+                    onProgress = { sent ->
+                        val now = System.currentTimeMillis()
+                        if (now - lastEmit > 250 || sent >= item.size) {
+                            lastEmit = now
+                            update(id) { it.copy(sent = sent) }
+                        }
+                    },
+                )
                 if (cancelledIds.remove(id)) {
                     item.file?.delete()
                     update(id) { it.copy(status = Status.CANCELLED, file = null, error = null) }
                     return
                 }
+                uploadSessions.remove(id)
                 item.file?.delete()
                 update(id) { it.copy(status = Status.DONE, sent = it.size, file = null, error = null) }
                 return
@@ -357,7 +370,7 @@ object UploadManager {
                     update(id) { it.copy(status = Status.CANCELLED, error = null) }
                     return
                 }
-                // Проблема сети: сбрасываем соединение и пробуем ещё раз.
+                // Reset only the WebSocket; retain the HTTP upload slot for the next attempt.
                 resetClient()
                 if (attempt >= 2) {
                     Diagnostics.record(e, "Загрузка файла")
