@@ -1,7 +1,6 @@
 package com.agentik8.maxcloud
 
 import android.content.Intent
-import android.net.Uri
 import android.os.Bundle
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
@@ -16,11 +15,13 @@ import kotlinx.coroutines.launch
 import org.json.JSONObject
 
 class LoginActivity : AppCompatActivity() {
+    companion object { private const val REQUEST_CAPTCHA = 701 }
     private lateinit var binding: ActivityLoginBinding
 
     private var client: MaxClient? = null
     private var authToken: String? = null
     private var passwordTrackId: String? = null
+    private var pendingCaptchaPhone: String? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -33,6 +34,24 @@ class LoginActivity : AppCompatActivity() {
         binding.copyDiagnosticsButton.setOnClickListener { Diagnostics.copy(this) }
     }
 
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode != REQUEST_CAPTCHA) return
+        val phone = pendingCaptchaPhone
+        pendingCaptchaPhone = null
+        val captchaToken = data?.getStringExtra(CaptchaActivity.EXTRA_TOKEN).orEmpty()
+        if (resultCode != RESULT_OK || captchaToken.isBlank() || phone.isNullOrBlank()) {
+            binding.statusText.text = "Проверка CAPTCHA отменена. Нажмите «Отправить код», чтобы начать заново."
+            return
+        }
+        launchBusy {
+            binding.statusText.text = "Проверка пройдена. Запрашиваем SMS…"
+            val c = ensureClient()
+            authToken = c.startAuth(phone, captchaToken)
+            showCodeEntry()
+        }
+    }
+
     override fun onDestroy() {
         client?.close()
         client = null
@@ -40,6 +59,26 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun newClient(): MaxClient = MaxClient(Http.get(applicationContext), Prefs.deviceId)
+
+    private suspend fun ensureClient(): MaxClient {
+        var current = client
+        if (current == null || !current.isConnected) {
+            current?.close()
+            current = newClient()
+            current.connect()
+            current.hello()
+            client = current
+        }
+        return current
+    }
+
+    private fun showCodeEntry() {
+        passwordTrackId = null
+        binding.codeInput.visibility = View.VISIBLE
+        binding.confirmButton.visibility = View.VISIBLE
+        binding.passwordInput.visibility = View.GONE
+        binding.statusText.text = "Код отправлен. Введите его ниже."
+    }
 
     private fun launchBusy(block: suspend () -> Unit) {
         lifecycleScope.launch {
@@ -88,39 +127,21 @@ class LoginActivity : AppCompatActivity() {
             return@launchBusy
         }
         binding.statusText.text = "Подключаемся к Max…"
-        var c = client
-        if (c == null || !c.isConnected) {
-            c?.close()
-            c = newClient()
-            c.connect()
-            c.hello()
-            client = c
-        }
-        val captchaToken = binding.captchaTokenInput.text.toString().trim()
+        val c = ensureClient()
         try {
-            authToken = c.startAuth(phone, captchaToken.takeIf { it.isNotEmpty() })
+            authToken = c.startAuth(phone)
+            showCodeEntry()
         } catch (e: MaxApiException) {
             if (!e.code.startsWith("captcha.validation-")) throw e
             val captchaLink = c.requestAuthCaptcha(phone)
-            val uri = Uri.parse(captchaLink)
-            if (uri.scheme != "https" || uri.host != "id.vk.ru") {
-                throw MaxApiException("captcha.invalid-link", "MAX вернул недопустимую ссылку CAPTCHA")
-            }
-            binding.captchaTokenInput.text?.clear()
-            binding.captchaTokenInput.visibility = View.VISIBLE
-            startActivity(Intent(Intent.ACTION_VIEW, uri))
-            binding.statusText.text =
-                "Откройте CAPTCHA от VK ID в браузере и завершите проверку. " +
-                "Если страница предоставит captchaToken, вставьте его сюда и нажмите «Запросить SMS» ещё раз. " +
-                "Если токен не отображается, войдите на web.max.ru и используйте вход по токену ниже."
-            return@launchBusy
+            pendingCaptchaPhone = phone
+            binding.statusText.text = "Откройте проверку безопасности внутри приложения…"
+            startActivityForResult(
+                Intent(this, CaptchaActivity::class.java)
+                    .putExtra(CaptchaActivity.EXTRA_URL, captchaLink),
+                REQUEST_CAPTCHA,
+            )
         }
-        passwordTrackId = null
-        binding.captchaTokenInput.visibility = View.GONE
-        binding.codeInput.visibility = View.VISIBLE
-        binding.confirmButton.visibility = View.VISIBLE
-        binding.passwordInput.visibility = View.GONE
-        binding.statusText.text = "Код отправлен. Введите его ниже."
     }
 
     private fun confirm() = launchBusy {
