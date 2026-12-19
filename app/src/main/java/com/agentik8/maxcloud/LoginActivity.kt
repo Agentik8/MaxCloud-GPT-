@@ -83,6 +83,8 @@ class LoginActivity : AppCompatActivity() {
 
     private fun showCodeEntry() {
         passwordTrackId = null
+        binding.phoneInput.visibility = View.GONE
+        binding.sendCodeButton.visibility = View.GONE
         binding.codeInput.visibility = View.VISIBLE
         binding.confirmButton.visibility = View.VISIBLE
         binding.passwordInput.visibility = View.GONE
@@ -179,6 +181,7 @@ class LoginActivity : AppCompatActivity() {
             is CodeResult.Token -> finishLogin(result.value)
             is CodeResult.Password -> {
                 passwordTrackId = result.trackId
+                binding.codeInput.visibility = View.GONE
                 binding.passwordInput.visibility = View.VISIBLE
                 binding.statusText.text = "Нужен пароль двухфакторной защиты" +
                     (result.hint?.takeIf { it.isNotEmpty() }?.let { " (подсказка: $it)" } ?: "")
