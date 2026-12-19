@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
@@ -84,6 +85,8 @@ class MaxClient(
     private var socket: WebSocket? = null
     private var pingJob: Job? = null
     private var lastCid = 0L
+    @Volatile private var activeUploadCall: Call? = null
+    @Volatile private var activeUploadWaiter: CompletableDeferred<Unit>? = null
 
     @Volatile
     var isConnected: Boolean = false
@@ -359,6 +362,11 @@ class MaxClient(
         }
     }
 
+    fun cancelUpload() {
+        activeUploadCall?.cancel()
+        activeUploadWaiter?.completeExceptionally(IOException("Загрузка отменена"))
+    }
+
     // ---------------------------------------------------------------- загрузка файла
 
     /**
@@ -381,6 +389,7 @@ class MaxClient(
         val fileId = info.getLong("fileId")
 
         val waiter = CompletableDeferred<Unit>()
+        activeUploadWaiter = waiter
         fileWaiters[fileId] = waiter
         try {
             withContext(Dispatchers.IO) { post(url, openStream, name, size, onProgress) }
@@ -393,6 +402,7 @@ class MaxClient(
         } finally {
             fileWaiters.remove(fileId)
             readyFiles.remove(fileId)
+            if (activeUploadWaiter === waiter) activeUploadWaiter = null
         }
         sendMessage(fileId)
     }
@@ -428,10 +438,16 @@ class MaxClient(
             .header("Content-Range", "0-${size - 1}/$size")
             .post(body)
             .build()
-        http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IOException("Сервер загрузки ответил ${response.code}")
+        val call = http.newCall(request)
+        activeUploadCall = call
+        try {
+            call.execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IOException("Сервер загрузки ответил ${response.code}")
+                }
             }
+        } finally {
+            if (activeUploadCall === call) activeUploadCall = null
         }
     }
 
