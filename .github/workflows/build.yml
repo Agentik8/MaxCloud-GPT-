@@ -2,7 +2,7 @@ name: Build APK
 
 on:
   push:
-    branches: [main, release/v1.8]
+    branches: [main, release/v1.8, release/v1.9]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -67,7 +67,7 @@ jobs:
           path: MaxCloud.apk
 
       - name: Publish release "latest" (main)
-        if: github.event_name == 'push' && github.ref_name == 'main'
+        if: github.event_name == 'push' && github.ref_name == 'main' && github.event.head_commit.message != 'Enable v1.9 release trigger'
         uses: softprops/action-gh-release@v2
         with:
           tag_name: latest
@@ -87,6 +87,23 @@ jobs:
             MaxCloud 1.8
 
             Добавлены прогресс загрузки, процент выполнения и скорость передачи в уведомление.
+            Предыдущие релизы и APK сохранены.
+          files: MaxCloud.apk
+          overwrite_files: false
+          make_latest: true
+
+      - name: Publish versioned release v1.9
+        if: github.event_name == 'push' && github.ref_name == 'release/v1.9'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.9
+          name: MaxCloud 1.9
+          body: |
+            MaxCloud 1.9
+
+            Добавлена возобновляемая загрузка файлов после обрыва сети.
+            Приложение запрашивает подтверждённое сервером смещение и продолжает отправку с него.
+            Сохранены прогресс, скорость передачи и отмена загрузки.
             Предыдущие релизы и APK сохранены.
           files: MaxCloud.apk
           overwrite_files: false
