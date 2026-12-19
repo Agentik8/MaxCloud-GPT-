@@ -20,14 +20,12 @@ class CloudFilesActivity : AppCompatActivity() {
 
         binding.filesList.layoutManager = LinearLayoutManager(this)
         binding.filesList.adapter = adapter
-        binding.refreshButton.setOnClickListener { loadFiles() }
+        binding.swipe.setOnRefreshListener { loadFiles() }
         loadFiles()
     }
 
     private fun loadFiles() {
-        binding.progress.visibility = View.VISIBLE
-        binding.refreshButton.isEnabled = false
-        binding.emptyText.visibility = View.GONE
+        binding.swipe.isRefreshing = true
 
         lifecycleScope.launch {
             try {
@@ -48,8 +46,7 @@ class CloudFilesActivity : AppCompatActivity() {
                 binding.emptyText.text = "Не удалось загрузить список: ${e.message ?: e.javaClass.simpleName}"
                 binding.emptyText.visibility = View.VISIBLE
             } finally {
-                binding.progress.visibility = View.GONE
-                binding.refreshButton.isEnabled = true
+                binding.swipe.isRefreshing = false
             }
         }
     }

@@ -179,9 +179,16 @@ class LoginActivity : AppCompatActivity() {
             return@launchBusy
         }
         when (val result = c.checkCode(token, code)) {
-            is CodeResult.Token -> finishLogin(result.value)
+            is CodeResult.Token -> {
+                binding.codeInput.setText("")
+                binding.codeInput.visibility = View.GONE
+                finishLogin(result.value)
+            }
             is CodeResult.Password -> {
                 passwordTrackId = result.trackId
+                // Код принят — поле больше не нужно, прячем и стираем его.
+                binding.codeInput.setText("")
+                binding.codeInput.visibility = View.GONE
                 binding.passwordInput.visibility = View.VISIBLE
                 binding.statusText.text = "Нужен пароль двухфакторной защиты" +
                     (result.hint?.takeIf { it.isNotEmpty() }?.let { " (подсказка: $it)" } ?: "")

@@ -49,6 +49,7 @@ class MainActivity : AppCompatActivity() {
         binding.list.layoutManager = LinearLayoutManager(this)
         binding.list.adapter = adapter
 
+        binding.swipe.setOnRefreshListener { checkSession(force = true) }
         binding.pickButton.setOnClickListener { picker.launch(arrayOf("*/*")) }
         binding.cloudButton.setOnClickListener {
             startActivity(Intent(this, CloudFilesActivity::class.java))
@@ -96,6 +97,36 @@ class MainActivity : AppCompatActivity() {
         }
 
         handleShare(intent)
+    }
+
+    override fun onStart() {
+        super.onStart()
+        // Автопроверка сессии при каждом входе в приложение.
+        if (::binding.isInitialized) checkSession(force = false)
+    }
+
+    private var checking = false
+
+    private fun checkSession(force: Boolean) {
+        if (checking) {
+            binding.swipe.isRefreshing = false
+            return
+        }
+        checking = true
+        binding.sessionText.text = "Сессия: проверка…"
+        if (force) binding.swipe.isRefreshing = true
+        lifecycleScope.launch {
+            try {
+                binding.sessionText.text = when (UploadManager.checkSession(force)) {
+                    SessionState.OK -> "✓ Сессия активна"
+                    SessionState.OFFLINE -> "⚠ Нет связи с Max — проверить не удалось"
+                    SessionState.AUTH_LOST -> "Сессия недействительна — нужен повторный вход"
+                }
+            } finally {
+                binding.swipe.isRefreshing = false
+                checking = false
+            }
+        }
     }
 
     override fun onNewIntent(intent: Intent) {

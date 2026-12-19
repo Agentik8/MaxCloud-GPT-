@@ -25,6 +25,8 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicLong
 
+enum class SessionState { OK, AUTH_LOST, OFFLINE }
+
 enum class Status { STAGING, QUEUED, UPLOADING, DONE, ERROR, CANCELLED }
 
 data class UploadItem(
@@ -183,6 +185,37 @@ object UploadManager {
         _items.update { list ->
             list.forEach { it.file?.delete() }
             emptyList()
+        }
+    }
+
+    @Volatile private var lastSessionCheck = 0L
+
+    /**
+     * Проверяет, что сессия аккаунта жива. force = true — полноценный повторный вход по токену
+     * (если сейчас нет активной загрузки), иначе — быстрая проверка живого соединения.
+     * Если Max отклонил токен, удаляет его и просит войти заново (authRequired).
+     */
+    suspend fun checkSession(force: Boolean): SessionState {
+        val now = System.currentTimeMillis()
+        if (!force && now - lastSessionCheck < 15_000) return SessionState.OK
+        val uploading = _items.value.any { it.status == Status.UPLOADING }
+        return try {
+            if (force && !uploading) resetClient()
+            val c = ensureClient()
+            c.ping()
+            lastSessionCheck = System.currentTimeMillis()
+            SessionState.OK
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: AuthException) {
+            Prefs.token = null
+            _authRequired.value = true
+            SessionState.AUTH_LOST
+        } catch (e: Exception) {
+            Diagnostics.record(e, "Проверка сессии")
+            lastSessionCheck = 0L
+            if (!uploading) resetClient()
+            SessionState.OFFLINE
         }
     }
 

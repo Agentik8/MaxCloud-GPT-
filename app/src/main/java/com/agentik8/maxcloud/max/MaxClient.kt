@@ -329,6 +329,11 @@ class MaxClient(
     }
 
     /** Вход по сохранённому токену. */
+    /** Проверка, что соединение и сессия живы. */
+    suspend fun ping() {
+        request(OP_PING, JSONObject().put("interactive", true), 15_000)
+    }
+
     suspend fun login(token: String) {
         try {
             request(
