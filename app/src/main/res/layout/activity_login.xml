@@ -86,6 +86,14 @@
             android:layout_height="wrap_content"
             android:text="@string/login_token_button" />
 
+        <Button
+            android:id="@+id/copyDiagnosticsButton"
+            style="?attr/materialButtonOutlinedStyle"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="Скопировать диагностику" />
+
         <ProgressBar
             android:id="@+id/progress"
             style="?android:attr/progressBarStyleHorizontal"
