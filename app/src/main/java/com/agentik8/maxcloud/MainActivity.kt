@@ -41,7 +41,10 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        adapter = UploadAdapter { item -> UploadManager.retry(item.id) }
+        adapter = UploadAdapter(
+            onClick = { item -> UploadManager.retry(item.id) },
+            onCancel = { item -> UploadManager.cancel(item.id) },
+        )
         binding.list.layoutManager = LinearLayoutManager(this)
         binding.list.adapter = adapter
 
