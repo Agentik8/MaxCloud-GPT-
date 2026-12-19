@@ -26,6 +26,13 @@
         android:text="@string/main_pick" />
 
     <Button
+        android:id="@+id/cloudButton"
+        style="?attr/materialButtonOutlinedStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Файлы в облаке" />
+
+    <Button
         android:id="@+id/logoutButton"
         style="?attr/materialButtonOutlinedStyle"
         android:layout_width="match_parent"
