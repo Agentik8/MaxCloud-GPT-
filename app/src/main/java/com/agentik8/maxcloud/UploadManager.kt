@@ -24,7 +24,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicLong
 
-enum class Status { STAGING, QUEUED, UPLOADING, DONE, ERROR }
+enum class Status { STAGING, QUEUED, UPLOADING, DONE, ERROR, CANCELLED }
 
 data class UploadItem(
     val id: Long,
@@ -50,6 +50,7 @@ object UploadManager {
     private val nextId = AtomicLong(0)
     private val clientMutex = Mutex()
     private var client: MaxClient? = null
+    private val cancelledIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
 
     private val _items = MutableStateFlow<List<UploadItem>>(emptyList())
     val items: StateFlow<List<UploadItem>> = _items
@@ -121,8 +122,13 @@ object UploadManager {
         queue.trySend(id)
     }
 
-    fun clearFinished() {
-        _items.update { list -> list.filter { it.isActive || it.status == Status.ERROR } }
+    fun cancel(id: Long) {
+        val item = _items.value.firstOrNull { it.id == id } ?: return
+        if (!item.isActive) return
+        cancelledIds.add(id)
+        update(id) { it.copy(status = Status.CANCELLED, error = null) }
+        client?.cancelUpload()
+        item.file?.delete()
     }
 
     fun consumeAuthRequired() {
@@ -206,7 +212,7 @@ object UploadManager {
 
     private suspend fun process(id: Long) {
         var item = _items.value.firstOrNull { it.id == id } ?: return
-        if (item.status != Status.QUEUED) return
+        if (item.status != Status.QUEUED || cancelledIds.contains(id)) return
 
         // Если размер неизвестен — копируем во временный файл, чтобы узнать его.
         if (item.size <= 0 && item.file == null) {
@@ -246,15 +252,22 @@ object UploadManager {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AuthException) {
+                if (cancelledIds.remove(id)) return
                 Prefs.token = null
                 update(id) { it.copy(status = Status.ERROR, error = "Нужно войти в Max заново") }
                 _authRequired.value = true
                 return
             } catch (e: MaxApiException) {
+                if (cancelledIds.remove(id)) return
                 Diagnostics.record(e, "API Max")
                 update(id) { it.copy(status = Status.ERROR, error = e.message ?: e.code) }
                 return
             } catch (e: Exception) {
+                if (cancelledIds.remove(id)) {
+                    item.file?.delete()
+                    update(id) { it.copy(status = Status.CANCELLED, error = null) }
+                    return
+                }
                 // Проблема сети: сбрасываем соединение и пробуем ещё раз.
                 resetClient()
                 if (attempt >= 2) {
