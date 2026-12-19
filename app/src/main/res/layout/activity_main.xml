@@ -49,6 +49,14 @@
             android:text="@string/main_logout" />
     </LinearLayout>
 
+    <Button
+        android:id="@+id/copyDiagnosticsButton"
+        style="?attr/materialButtonOutlinedStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="4dp"
+        android:text="Скопировать диагностику" />
+
     <TextView
         android:id="@+id/emptyText"
         android:layout_width="match_parent"
