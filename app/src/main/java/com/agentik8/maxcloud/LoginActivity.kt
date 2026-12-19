@@ -8,6 +8,7 @@ import androidx.lifecycle.lifecycleScope
 import com.agentik8.maxcloud.databinding.ActivityLoginBinding
 import com.agentik8.maxcloud.max.CodeResult
 import com.agentik8.maxcloud.max.Http
+import com.agentik8.maxcloud.max.MaxApiException
 import com.agentik8.maxcloud.max.MaxClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -28,6 +29,7 @@ class LoginActivity : AppCompatActivity() {
         binding.sendCodeButton.setOnClickListener { sendCode() }
         binding.confirmButton.setOnClickListener { confirm() }
         binding.tokenButton.setOnClickListener { loginWithToken() }
+        binding.copyDiagnosticsButton.setOnClickListener { Diagnostics.copy(this) }
     }
 
     override fun onDestroy() {
@@ -46,11 +48,23 @@ class LoginActivity : AppCompatActivity() {
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                binding.statusText.text = e.message ?: e.toString()
+                Diagnostics.record(e, if (e is MaxApiException) "API Max: ${e.code}" else "Авторизация")
+                binding.statusText.text = errorForUser(e)
             } finally {
                 setBusy(false)
             }
         }
+    }
+
+    private fun errorForUser(error: Exception): String {
+        if (error is MaxApiException && error.code == "captcha.validation-fail") {
+            return "Max отклонил запрос авторизации: требуется CAPTCHA " +
+                "(код captcha.validation-fail, операция 17). Приложение не может пройти " +
+                "проверку CAPTCHA за пользователя. Войдите через официальный сайт " +
+                "https://web.max.ru в браузере, завершите проверку и используйте вход по токену ниже. " +
+                "Не отправляйте токен другим людям."
+        }
+        return error.message ?: error.toString()
     }
 
     private fun setBusy(busy: Boolean) {
