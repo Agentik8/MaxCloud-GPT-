@@ -102,13 +102,22 @@ object UploadManager {
                 scope.launch {
                     try {
                         val staged = stage(id, uri, name)
+                        if (cancelledIds.remove(id)) {
+                            staged.delete()
+                            update(id) { it.copy(status = Status.CANCELLED, error = null) }
+                            return@launch
+                        }
                         update(id) { it.copy(status = Status.QUEUED, file = staged, size = staged.length()) }
                         queue.trySend(id)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        Diagnostics.record(e, "Подготовка файла")
-                        update(id) { it.copy(status = Status.ERROR, error = e.message ?: e.toString()) }
+                        if (cancelledIds.remove(id)) {
+                            update(id) { it.copy(status = Status.CANCELLED, error = null) }
+                        } else {
+                            Diagnostics.record(e, "Подготовка файла")
+                            update(id) { it.copy(status = Status.ERROR, error = e.message ?: e.toString()) }
+                        }
                     }
                 }
             }
@@ -125,9 +134,14 @@ object UploadManager {
     fun cancel(id: Long) {
         val item = _items.value.firstOrNull { it.id == id } ?: return
         if (!item.isActive) return
-        cancelledIds.add(id)
+        if (item.status == Status.UPLOADING || item.status == Status.STAGING) {
+            cancelledIds.add(id)
+        }
         update(id) { it.copy(status = Status.CANCELLED, error = null) }
-        client?.cancelUpload()
+        if (item.status == Status.UPLOADING) {
+            client?.cancelUpload()
+            scope.launch { resetClient() }
+        }
         item.file?.delete()
     }
 
@@ -220,7 +234,16 @@ object UploadManager {
             val staged = try {
                 stage(id, item.uri, item.name)
             } catch (e: Exception) {
-                update(id) { it.copy(status = Status.ERROR, error = e.message ?: "Не удалось прочитать файл") }
+                if (cancelledIds.remove(id)) {
+                    update(id) { it.copy(status = Status.CANCELLED, error = null) }
+                } else {
+                    update(id) { it.copy(status = Status.ERROR, error = e.message ?: "Не удалось прочитать файл") }
+                }
+                return
+            }
+            if (cancelledIds.remove(id)) {
+                staged.delete()
+                update(id) { it.copy(status = Status.CANCELLED, error = null) }
                 return
             }
             update(id) { it.copy(file = staged, size = staged.length()) }
