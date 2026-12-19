@@ -15,6 +15,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.update
@@ -219,7 +220,9 @@ object UploadManager {
         } catch (e: Exception) {
             Diagnostics.record(e, "Проверка сессии")
             lastSessionCheck = 0L
-            if (!uploading) resetClient()
+            // WebSocket ping is independent from the HTTP CDN upload. Reset a stale
+            // socket even during upload; the server-issued HTTP upload session remains intact.
+            resetClient()
             SessionState.OFFLINE
         }
     }
@@ -370,13 +373,16 @@ object UploadManager {
                     update(id) { it.copy(status = Status.CANCELLED, error = null) }
                     return
                 }
-                // Reset only the WebSocket; retain the HTTP upload slot for the next attempt.
+                // WebSocket and CDN upload are separate transports. Recreate the socket,
+                // but keep the same HTTP upload slot so the next attempt can query its offset.
                 resetClient()
-                if (attempt >= 2) {
+                if (attempt >= 8) {
                     Diagnostics.record(e, "Загрузка файла")
                     update(id) { it.copy(status = Status.ERROR, error = e.message ?: e.toString()) }
                     return
                 }
+                // Back off during DNS/network outages instead of failing after one quick retry.
+                delay((2_000L shl (attempt - 1).coerceAtMost(4)).coerceAtMost(30_000L))
             }
         }
     }
