@@ -481,39 +481,58 @@ class MaxClient(
         onProgress: (Long) -> Unit,
     ) {
         uploadCancelled = false
-        // Reuse the existing slot only while Max still recognizes it.
         var currentSession = session ?: requestUploadSession().also(onSessionCreated)
         var resumeExistingSession = session != null
+
         if (resumeExistingSession) {
             try {
-                queryUploadStatus(currentSession.url, size)
+                queryUploadStatusWithRetry(currentSession.url, size)
             } catch (e: UploadSessionExpiredException) {
-                // A 404 means the signed upload slot no longer exists. It cannot be resumed.
+                // A 404/410 is definitive: this slot cannot be resumed.
                 currentSession = requestUploadSession().also(onSessionCreated)
                 resumeExistingSession = false
                 onProgress(0L)
             }
         }
-        val url = currentSession.url
-        val fileId = currentSession.fileId
 
-        val waiter = CompletableDeferred<Unit>()
-        activeUploadWaiter = waiter
-        fileWaiters[fileId] = waiter
-        try {
-            uploadResumable(url, openStream, name, size, resumeExistingSession = resumeExistingSession, onProgress = onProgress)
-            if (readyFiles.remove(fileId)) waiter.complete(Unit)
+        // A slot can expire while querying status after a network interruption.
+        // In that case obtain a new slot and restart only because the old one is gone.
+        var expiredSlots = 0
+        while (true) {
+            val fileId = currentSession.fileId
+            val waiter = CompletableDeferred<Unit>()
+            activeUploadWaiter = waiter
+            fileWaiters[fileId] = waiter
             try {
-                withTimeout(90_000) { waiter.await() }
-            } catch (e: TimeoutCancellationException) {
-                // Некоторые версии сервера не присылают NOTIF_ATTACH; отправка всё равно проверит готовность.
+                uploadResumable(
+                    currentSession.url,
+                    openStream,
+                    name,
+                    size,
+                    resumeExistingSession = resumeExistingSession,
+                    onProgress = onProgress,
+                )
+                if (readyFiles.remove(fileId)) waiter.complete(Unit)
+                try {
+                    withTimeout(90_000) { waiter.await() }
+                } catch (e: TimeoutCancellationException) {
+                    // Some server versions omit NOTIF_ATTACH; sendMessage checks readiness.
+                }
+                sendMessage(fileId)
+                return
+            } catch (e: UploadSessionExpiredException) {
+                if (++expiredSlots > 1) {
+                    throw IOException("Max повторно удалил новую сессию загрузки (HTTP ${e.httpCode})", e)
+                }
+                currentSession = requestUploadSession().also(onSessionCreated)
+                resumeExistingSession = false
+                onProgress(0L)
+            } finally {
+                fileWaiters.remove(fileId)
+                readyFiles.remove(fileId)
+                if (activeUploadWaiter === waiter) activeUploadWaiter = null
             }
-        } finally {
-            fileWaiters.remove(fileId)
-            readyFiles.remove(fileId)
-            if (activeUploadWaiter === waiter) activeUploadWaiter = null
         }
-        sendMessage(fileId)
     }
 
     /**
@@ -564,6 +583,9 @@ class MaxClient(
                 // Retry the same URL; only an explicit 404/410 means the slot has expired.
                 val status = try {
                     queryUploadStatusWithRetry(url, size)
+                } catch (statusError: UploadSessionExpiredException) {
+                    // Let the caller allocate a fresh slot; the old one is unrecoverable.
+                    throw statusError
                 } catch (statusError: Exception) {
                     throw IOException("Не удалось получить состояние прерванной загрузки: ${statusError.message}", e)
                 }
