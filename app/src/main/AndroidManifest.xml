@@ -34,6 +34,10 @@
         </activity>
 
         <activity
+            android:name=".CloudFilesActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".LoginActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
