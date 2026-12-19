@@ -16,7 +16,6 @@
     <string name="main_title">Облако в Избранном</string>
     <string name="main_subtitle">Файлы загружаются в чат «Избранное» в Max. Можно выбрать файлы здесь или нажать «Поделиться» в любом приложении.</string>
     <string name="main_pick">Выбрать файлы</string>
-    <string name="main_clear">Очистить</string>
     <string name="main_logout">Выйти</string>
     <string name="main_empty">Пока ничего не загружено</string>
 

@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody
@@ -37,6 +38,8 @@ class MaxApiException(val code: String, message: String) : Exception(message)
 
 /** Токен не принят сервером — нужен повторный вход. */
 class AuthException(message: String) : Exception(message)
+
+data class CloudFile(val fileId: Long, val messageId: Long, val name: String, val size: Long)
 
 sealed class CodeResult {
     data class Token(val value: String) : CodeResult()
@@ -67,6 +70,7 @@ class MaxClient(
         private const val OP_AUTH = 18
         private const val OP_LOGIN = 19
         private const val OP_MSG_SEND = 64
+        private const val OP_CHAT_HISTORY = 49
         private const val OP_FILE_UPLOAD = 87
         private const val OP_AUTH_CHECK_PASSWORD = 115
         private const val OP_NOTIF_ATTACH = 136
@@ -84,6 +88,8 @@ class MaxClient(
     private var socket: WebSocket? = null
     private var pingJob: Job? = null
     private var lastCid = 0L
+    @Volatile private var activeUploadCall: Call? = null
+    @Volatile private var activeUploadWaiter: CompletableDeferred<Unit>? = null
 
     @Volatile
     var isConnected: Boolean = false
@@ -359,6 +365,47 @@ class MaxClient(
         }
     }
 
+    suspend fun fetchFavoritesFiles(): List<CloudFile> {
+        val response = request(
+            OP_CHAT_HISTORY,
+            JSONObject()
+                .put("chatId", FAVORITES_CHAT_ID)
+                .put("forward", 0)
+                .put("backward", 100)
+                .put("backwardTime", 0)
+                .put("forwardTime", 0)
+                .put("from", System.currentTimeMillis())
+                .put("itemType", "REGULAR")
+                .put("getChat", false)
+                .put("getMessages", true)
+                .put("interactive", false),
+        )
+        val messages = response.optJSONArray("messages") ?: return emptyList()
+        val files = mutableListOf<CloudFile>()
+        for (i in 0 until messages.length()) {
+            val wrapper = messages.optJSONObject(i) ?: continue
+            val message = wrapper.optJSONObject("message") ?: wrapper
+            val messageId = message.optLong("id", wrapper.optLong("id"))
+            val attaches = message.optJSONArray("attaches") ?: continue
+            for (j in 0 until attaches.length()) {
+                val attach = attaches.optJSONObject(j) ?: continue
+                val type = attach.optString("_type", attach.optString("type"))
+                if (type.equals("FILE", ignoreCase = true)) {
+                    val fileId = attach.optLong("fileId")
+                    val name = attach.optString("name", "Файл")
+                    val size = attach.optLong("size", -1L)
+                    if (fileId != 0L) files.add(CloudFile(fileId, messageId, name, size))
+                }
+            }
+        }
+        return files
+    }
+
+    fun cancelUpload() {
+        activeUploadCall?.cancel()
+        activeUploadWaiter?.completeExceptionally(IOException("Загрузка отменена"))
+    }
+
     // ---------------------------------------------------------------- загрузка файла
 
     /**
@@ -381,6 +428,7 @@ class MaxClient(
         val fileId = info.getLong("fileId")
 
         val waiter = CompletableDeferred<Unit>()
+        activeUploadWaiter = waiter
         fileWaiters[fileId] = waiter
         try {
             withContext(Dispatchers.IO) { post(url, openStream, name, size, onProgress) }
@@ -393,6 +441,7 @@ class MaxClient(
         } finally {
             fileWaiters.remove(fileId)
             readyFiles.remove(fileId)
+            if (activeUploadWaiter === waiter) activeUploadWaiter = null
         }
         sendMessage(fileId)
     }
@@ -428,10 +477,16 @@ class MaxClient(
             .header("Content-Range", "0-${size - 1}/$size")
             .post(body)
             .build()
-        http.newCall(request).execute().use { response ->
-            if (!response.isSuccessful) {
-                throw IOException("Сервер загрузки ответил ${response.code}")
+        val call = http.newCall(request)
+        activeUploadCall = call
+        try {
+            call.execute().use { response ->
+                if (!response.isSuccessful) {
+                    throw IOException("Сервер загрузки ответил ${response.code}")
+                }
             }
+        } finally {
+            if (activeUploadCall === call) activeUploadCall = null
         }
     }
 

@@ -41,12 +41,17 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        adapter = UploadAdapter { item -> UploadManager.retry(item.id) }
+        adapter = UploadAdapter(
+            onClick = { item -> UploadManager.retry(item.id) },
+            onCancel = { item -> UploadManager.cancel(item.id) },
+        )
         binding.list.layoutManager = LinearLayoutManager(this)
         binding.list.adapter = adapter
 
         binding.pickButton.setOnClickListener { picker.launch(arrayOf("*/*")) }
-        binding.clearButton.setOnClickListener { UploadManager.clearFinished() }
+        binding.cloudButton.setOnClickListener {
+            startActivity(Intent(this, CloudFilesActivity::class.java))
+        }
         binding.copyDiagnosticsButton.setOnClickListener { Diagnostics.copy(this) }
         binding.logoutButton.setOnClickListener {
             UploadManager.logout()

@@ -5,6 +5,7 @@ import android.content.Intent
 import android.net.Uri
 import android.provider.OpenableColumns
 import com.agentik8.maxcloud.max.AuthException
+import com.agentik8.maxcloud.max.CloudFile
 import com.agentik8.maxcloud.max.Http
 import com.agentik8.maxcloud.max.MaxApiException
 import com.agentik8.maxcloud.max.MaxClient
@@ -24,7 +25,7 @@ import java.io.IOException
 import java.io.InputStream
 import java.util.concurrent.atomic.AtomicLong
 
-enum class Status { STAGING, QUEUED, UPLOADING, DONE, ERROR }
+enum class Status { STAGING, QUEUED, UPLOADING, DONE, ERROR, CANCELLED }
 
 data class UploadItem(
     val id: Long,
@@ -50,6 +51,7 @@ object UploadManager {
     private val nextId = AtomicLong(0)
     private val clientMutex = Mutex()
     private var client: MaxClient? = null
+    private val cancelledIds = java.util.concurrent.ConcurrentHashMap.newKeySet<Long>()
 
     private val _items = MutableStateFlow<List<UploadItem>>(emptyList())
     val items: StateFlow<List<UploadItem>> = _items
@@ -101,13 +103,27 @@ object UploadManager {
                 scope.launch {
                     try {
                         val staged = stage(id, uri, name)
+                        if (cancelledIds.remove(id)) {
+                            staged.delete()
+                            update(id) { it.copy(status = Status.CANCELLED, error = null) }
+                            return@launch
+                        }
                         update(id) { it.copy(status = Status.QUEUED, file = staged, size = staged.length()) }
+                        if (cancelledIds.remove(id)) {
+                            staged.delete()
+                            update(id) { it.copy(status = Status.CANCELLED, file = null, error = null) }
+                            return@launch
+                        }
                         queue.trySend(id)
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
-                        Diagnostics.record(e, "Подготовка файла")
-                        update(id) { it.copy(status = Status.ERROR, error = e.message ?: e.toString()) }
+                        if (cancelledIds.remove(id)) {
+                            update(id) { it.copy(status = Status.CANCELLED, error = null) }
+                        } else {
+                            Diagnostics.record(e, "Подготовка файла")
+                            update(id) { it.copy(status = Status.ERROR, error = e.message ?: e.toString()) }
+                        }
                     }
                 }
             }
@@ -121,9 +137,21 @@ object UploadManager {
         queue.trySend(id)
     }
 
-    fun clearFinished() {
-        _items.update { list -> list.filter { it.isActive || it.status == Status.ERROR } }
+    fun cancel(id: Long) {
+        val item = _items.value.firstOrNull { it.id == id } ?: return
+        if (!item.isActive) return
+        if (item.status == Status.UPLOADING || item.status == Status.STAGING) {
+            cancelledIds.add(id)
+        }
+        update(id) { it.copy(status = Status.CANCELLED, error = null) }
+        if (item.status == Status.UPLOADING) {
+            client?.cancelUpload()
+            scope.launch { resetClient() }
+        }
+        item.file?.delete()
     }
+
+    suspend fun fetchCloudFiles(): List<CloudFile> = ensureClient().fetchFavoritesFiles()
 
     fun consumeAuthRequired() {
         _authRequired.value = false
@@ -206,7 +234,7 @@ object UploadManager {
 
     private suspend fun process(id: Long) {
         var item = _items.value.firstOrNull { it.id == id } ?: return
-        if (item.status != Status.QUEUED) return
+        if (item.status != Status.QUEUED || cancelledIds.contains(id)) return
 
         // Если размер неизвестен — копируем во временный файл, чтобы узнать его.
         if (item.size <= 0 && item.file == null) {
@@ -214,7 +242,16 @@ object UploadManager {
             val staged = try {
                 stage(id, item.uri, item.name)
             } catch (e: Exception) {
-                update(id) { it.copy(status = Status.ERROR, error = e.message ?: "Не удалось прочитать файл") }
+                if (cancelledIds.remove(id)) {
+                    update(id) { it.copy(status = Status.CANCELLED, error = null) }
+                } else {
+                    update(id) { it.copy(status = Status.ERROR, error = e.message ?: "Не удалось прочитать файл") }
+                }
+                return
+            }
+            if (cancelledIds.remove(id)) {
+                staged.delete()
+                update(id) { it.copy(status = Status.CANCELLED, error = null) }
                 return
             }
             update(id) { it.copy(file = staged, size = staged.length()) }
@@ -240,21 +277,33 @@ object UploadManager {
                         update(id) { it.copy(sent = sent) }
                     }
                 }
+                if (cancelledIds.remove(id)) {
+                    item.file?.delete()
+                    update(id) { it.copy(status = Status.CANCELLED, file = null, error = null) }
+                    return
+                }
                 item.file?.delete()
                 update(id) { it.copy(status = Status.DONE, sent = it.size, file = null, error = null) }
                 return
             } catch (e: CancellationException) {
                 throw e
             } catch (e: AuthException) {
+                if (cancelledIds.remove(id)) return
                 Prefs.token = null
                 update(id) { it.copy(status = Status.ERROR, error = "Нужно войти в Max заново") }
                 _authRequired.value = true
                 return
             } catch (e: MaxApiException) {
+                if (cancelledIds.remove(id)) return
                 Diagnostics.record(e, "API Max")
                 update(id) { it.copy(status = Status.ERROR, error = e.message ?: e.code) }
                 return
             } catch (e: Exception) {
+                if (cancelledIds.remove(id)) {
+                    item.file?.delete()
+                    update(id) { it.copy(status = Status.CANCELLED, error = null) }
+                    return
+                }
                 // Проблема сети: сбрасываем соединение и пробуем ещё раз.
                 resetClient()
                 if (attempt >= 2) {

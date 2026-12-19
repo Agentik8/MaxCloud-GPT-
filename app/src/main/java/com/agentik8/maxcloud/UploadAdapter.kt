@@ -11,6 +11,7 @@ import java.util.Locale
 
 class UploadAdapter(
     private val onClick: (UploadItem) -> Unit,
+    private val onCancel: (UploadItem) -> Unit,
 ) : ListAdapter<UploadItem, UploadAdapter.Holder>(Diff) {
 
     class Holder(val binding: ItemUploadBinding) : RecyclerView.ViewHolder(binding.root)
@@ -31,6 +32,7 @@ class UploadAdapter(
             }
             Status.DONE -> "✓ В Избранном · ${formatSize(item.size)}"
             Status.ERROR -> "Ошибка: ${item.error ?: "неизвестная"} · нажмите, чтобы повторить"
+            Status.CANCELLED -> "Загрузка отменена"
         }
         val showBar = item.status == Status.UPLOADING || item.status == Status.STAGING
         b.bar.visibility = if (showBar) View.VISIBLE else View.GONE
@@ -38,7 +40,9 @@ class UploadAdapter(
         if (item.status == Status.UPLOADING && item.size > 0) {
             b.bar.progress = (item.sent * 1000 / item.size).toInt()
         }
-        holder.itemView.setOnClickListener { onClick(item) }
+        b.cancelButton.visibility = if (item.isActive) View.VISIBLE else View.GONE
+        b.cancelButton.setOnClickListener { onCancel(item) }
+        holder.itemView.setOnClickListener { if (item.status == Status.ERROR) onClick(item) }
     }
 
     private object Diff : DiffUtil.ItemCallback<UploadItem>() {
