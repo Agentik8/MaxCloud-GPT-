@@ -46,7 +46,6 @@ class MainActivity : AppCompatActivity() {
         binding.list.adapter = adapter
 
         binding.pickButton.setOnClickListener { picker.launch(arrayOf("*/*")) }
-        binding.clearButton.setOnClickListener { UploadManager.clearFinished() }
         binding.copyDiagnosticsButton.setOnClickListener { Diagnostics.copy(this) }
         binding.logoutButton.setOnClickListener {
             UploadManager.logout()
