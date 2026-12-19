@@ -21,50 +21,39 @@ import kotlinx.coroutines.launch
 class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private lateinit var adapter: UploadAdapter
+    private var checkingSession = false
 
     private val picker = registerForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
         if (uris.isNotEmpty()) enqueue(uris, persist = true)
     }
-
     private val notificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-
         if (Prefs.token == null) {
-            startActivity(Intent(this, LoginActivity::class.java))
-            finish()
+            openLogin()
             return
         }
-
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
-
         adapter = UploadAdapter(
             onClick = { item -> UploadManager.retry(item.id) },
             onCancel = { item -> UploadManager.cancel(item.id) },
         )
         binding.list.layoutManager = LinearLayoutManager(this)
         binding.list.adapter = adapter
-
         binding.pickButton.setOnClickListener { picker.launch(arrayOf("*/*")) }
-        binding.cloudButton.setOnClickListener {
-            startActivity(Intent(this, CloudFilesActivity::class.java))
-        }
+        binding.cloudButton.setOnClickListener { startActivity(Intent(this, CloudFilesActivity::class.java)) }
+        binding.swipeRefresh.setOnRefreshListener { checkSession(showSpinner = true) }
         binding.copyDiagnosticsButton.setOnClickListener { Diagnostics.copy(this) }
         binding.logoutButton.setOnClickListener {
             UploadManager.logout()
-            startActivity(Intent(this, LoginActivity::class.java))
-            finish()
+            openLogin()
         }
-
         if (Build.VERSION.SDK_INT >= 33 &&
-            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
-            PackageManager.PERMISSION_GRANTED
-        ) {
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        }
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
 
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
@@ -78,15 +67,40 @@ class MainActivity : AppCompatActivity() {
                     UploadManager.authRequired.collect { required ->
                         if (required) {
                             UploadManager.consumeAuthRequired()
-                            startActivity(Intent(this@MainActivity, LoginActivity::class.java))
-                            finish()
+                            openLogin()
                         }
                     }
                 }
             }
         }
+        checkSession(showSpinner = false)
+    }
 
-        handleShare(intent)
+    private fun checkSession(showSpinner: Boolean) {
+        if (checkingSession) return
+        checkingSession = true
+        if (showSpinner) binding.swipeRefresh.isRefreshing = true
+        binding.sessionStatus.text = "Проверка сессии Max…"
+        lifecycleScope.launch {
+            try {
+                if (SessionMonitor.check(this@MainActivity)) {
+                    binding.sessionStatus.text = "Сессия активна · сервер отвечает"
+                } else {
+                    binding.sessionStatus.text = "Сессия завершена — войдите снова"
+                    openLogin()
+                }
+            } catch (e: Exception) {
+                binding.sessionStatus.text = "Статус не определён: нет ответа от Max"
+            } finally {
+                checkingSession = false
+                binding.swipeRefresh.isRefreshing = false
+            }
+        }
+    }
+
+    private fun openLogin() {
+        startActivity(Intent(this, LoginActivity::class.java))
+        finish()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -99,14 +113,8 @@ class MainActivity : AppCompatActivity() {
         if (intent == null) return
         val uris = ArrayList<Uri>()
         when (intent.action) {
-            Intent.ACTION_SEND -> {
-                IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-                    ?.let { uris.add(it) }
-            }
-            Intent.ACTION_SEND_MULTIPLE -> {
-                IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)
-                    ?.let { uris.addAll(it) }
-            }
+            Intent.ACTION_SEND -> IntentCompat.getParcelableExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let { uris.add(it) }
+            Intent.ACTION_SEND_MULTIPLE -> IntentCompat.getParcelableArrayListExtra(intent, Intent.EXTRA_STREAM, Uri::class.java)?.let { uris.addAll(it) }
             else -> return
         }
         intent.action = Intent.ACTION_MAIN

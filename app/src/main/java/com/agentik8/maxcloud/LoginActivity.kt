@@ -2,6 +2,8 @@ package com.agentik8.maxcloud
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.Build
+import android.view.autofill.AutofillManager
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -32,7 +34,11 @@ class LoginActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         binding.sendCodeButton.setOnClickListener { sendCode() }
-        binding.confirmButton.setOnClickListener { confirm() }
+        binding.confirmButton.setOnClickListener {
+            binding.codeInput.clearFocus()
+            binding.passwordInput.clearFocus()
+            confirm()
+        }
         binding.tokenButton.setOnClickListener { loginWithToken() }
         binding.copyDiagnosticsButton.setOnClickListener { Diagnostics.copy(this) }
         pendingCaptchaPhone = savedInstanceState?.getString(STATE_CAPTCHA_PHONE)
@@ -83,6 +89,8 @@ class LoginActivity : AppCompatActivity() {
 
     private fun showCodeEntry() {
         passwordTrackId = null
+        binding.phoneInput.visibility = View.GONE
+        binding.sendCodeButton.visibility = View.GONE
         binding.codeInput.visibility = View.VISIBLE
         binding.confirmButton.visibility = View.VISIBLE
         binding.passwordInput.visibility = View.GONE
@@ -179,7 +187,14 @@ class LoginActivity : AppCompatActivity() {
             is CodeResult.Token -> finishLogin(result.value)
             is CodeResult.Password -> {
                 passwordTrackId = result.trackId
+                binding.codeInput.visibility = View.GONE
                 binding.passwordInput.visibility = View.VISIBLE
+                binding.passwordInput.requestFocus()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    binding.passwordInput.post {
+                        getSystemService(AutofillManager::class.java)?.requestAutofill(binding.passwordInput)
+                    }
+                }
                 binding.statusText.text = "Нужен пароль двухфакторной защиты" +
                     (result.hint?.takeIf { it.isNotEmpty() }?.let { " (подсказка: $it)" } ?: "")
             }
