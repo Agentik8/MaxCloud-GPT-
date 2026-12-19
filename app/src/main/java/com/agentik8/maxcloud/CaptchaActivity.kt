@@ -5,6 +5,7 @@ import android.app.Activity
 import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
+import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -68,6 +69,8 @@ class CaptchaActivity : AppCompatActivity() {
         webView = web
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
+        CookieManager.getInstance().setAcceptCookie(true)
+        CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
         web.settings.javaScriptCanOpenWindowsAutomatically = false
         web.settings.setSupportMultipleWindows(false)
         web.settings.userAgentString =
@@ -82,7 +85,7 @@ class CaptchaActivity : AppCompatActivity() {
         web.webViewClient = object : WebViewClient() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
-                if (url != null && isAllowedCaptchaUrl(url)) {
+                if (url != null && isTrustedCaptchaPage(url)) {
                     view?.evaluateJavascript(INTERCEPT_SCRIPT, null)
                 }
             }
@@ -106,6 +109,16 @@ class CaptchaActivity : AppCompatActivity() {
             val uri = android.net.Uri.parse(value)
             uri.scheme == "https" && uri.host == "id.vk.ru" &&
                 uri.path == "/not_robot_captcha" && !uri.getQueryParameter("session_token").isNullOrBlank()
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun isTrustedCaptchaPage(value: String): Boolean {
+        return try {
+            val uri = android.net.Uri.parse(value)
+            uri.scheme == "https" && (uri.host == "id.vk.ru" || uri.host == "vk.ru" ||
+                uri.host == "login.vk.ru")
         } catch (_: Exception) {
             false
         }
