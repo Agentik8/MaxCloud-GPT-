@@ -7,7 +7,6 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.View
-import android.widget.Toast
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.IntentCompat
@@ -46,7 +45,7 @@ class MainActivity : AppCompatActivity() {
         binding.list.adapter = adapter
         binding.pickButton.setOnClickListener { picker.launch(arrayOf("*/*")) }
         binding.cloudButton.setOnClickListener { startActivity(Intent(this, CloudFilesActivity::class.java)) }
-        binding.checkSessionButton.setOnClickListener { checkSession(true) }
+        binding.swipeRefresh.setOnRefreshListener { checkSession(showSpinner = true) }
         binding.copyDiagnosticsButton.setOnClickListener { Diagnostics.copy(this) }
         binding.logoutButton.setOnClickListener {
             UploadManager.logout()
@@ -74,29 +73,27 @@ class MainActivity : AppCompatActivity() {
                 }
             }
         }
-        checkSession(false)
+        checkSession(showSpinner = false)
     }
 
-    private fun checkSession(showToast: Boolean) {
+    private fun checkSession(showSpinner: Boolean) {
         if (checkingSession) return
         checkingSession = true
-        binding.checkSessionButton.isEnabled = false
+        if (showSpinner) binding.swipeRefresh.isRefreshing = true
         binding.sessionStatus.text = "Проверка сессии Max…"
         lifecycleScope.launch {
             try {
                 if (SessionMonitor.check(this@MainActivity)) {
                     binding.sessionStatus.text = "Сессия активна · сервер отвечает"
-                    if (showToast) Toast.makeText(this@MainActivity, "Сессия Max активна", Toast.LENGTH_SHORT).show()
                 } else {
                     binding.sessionStatus.text = "Сессия завершена — войдите снова"
                     openLogin()
                 }
             } catch (e: Exception) {
                 binding.sessionStatus.text = "Статус не определён: нет ответа от Max"
-                if (showToast) Toast.makeText(this@MainActivity, "Проверка не удалась: ${e.message}", Toast.LENGTH_LONG).show()
             } finally {
                 checkingSession = false
-                if (!isFinishing) binding.checkSessionButton.isEnabled = true
+                binding.swipeRefresh.isRefreshing = false
             }
         }
     }
