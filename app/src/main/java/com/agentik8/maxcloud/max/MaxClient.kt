@@ -1,0 +1,456 @@
+package com.agentik8.maxcloud.max
+
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.OkHttpClient
+import okhttp3.Request
+import okhttp3.RequestBody
+import okhttp3.Response
+import okhttp3.WebSocket
+import okhttp3.WebSocketListener
+import okio.BufferedSink
+import okio.ByteString
+import okio.ByteString.Companion.toByteString
+import org.json.JSONArray
+import org.json.JSONObject
+import java.io.IOException
+import java.io.InputStream
+import java.net.URLEncoder
+import java.util.TimeZone
+import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicInteger
+
+/** Ошибка, которую вернул сервер Max. */
+class MaxApiException(val code: String, message: String) : Exception(message)
+
+/** Токен не принят сервером — нужен повторный вход. */
+class AuthException(message: String) : Exception(message)
+
+sealed class CodeResult {
+    data class Token(val value: String) : CodeResult()
+    data class Password(val trackId: String, val hint: String?) : CodeResult()
+}
+
+/**
+ * Минимальный клиент неофициального WebSocket-протокола Max (веб-версия).
+ * Официального пользовательского API у Max нет, поэтому протокол может измениться.
+ */
+class MaxClient(
+    private val http: OkHttpClient,
+    private val deviceId: String,
+) {
+    companion object {
+        // С 19.11.2026 старый JSON-шлюз ws-api.oneme.ru не отвечает, протокол бинарный.
+        private val URLS = listOf("wss://api.oneme.ru/websocket")
+        private const val ORIGIN = "https://web.max.ru"
+        private const val USER_AGENT =
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/152.0.0.0 Safari/537.36"
+
+        /** Версия веб-клиента Max. Если сервер откажет как «устаревшей» — обновите. */
+        private const val APP_VERSION = "26.11.9"
+        
+        private const val OP_PING = 1
+        private const val OP_SESSION_INIT = 6
+        private const val OP_AUTH_REQUEST = 17
+        private const val OP_AUTH = 18
+        private const val OP_LOGIN = 19
+        private const val OP_MSG_SEND = 64
+        private const val OP_FILE_UPLOAD = 87
+        private const val OP_AUTH_CHECK_PASSWORD = 115
+        private const val OP_NOTIF_ATTACH = 136
+
+        /** Чат «Избранное» в Max имеет идентификатор 0. */
+        private const val FAVORITES_CHAT_ID = 0L
+    }
+
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val seq = AtomicInteger(0)
+    private val pending = ConcurrentHashMap<Int, CompletableDeferred<JSONObject>>()
+    private val fileWaiters = ConcurrentHashMap<Long, CompletableDeferred<Unit>>()
+    private val readyFiles: MutableSet<Long> = ConcurrentHashMap.newKeySet()
+    private var socket: WebSocket? = null
+    private var pingJob: Job? = null
+    private var lastCid = 0L
+
+    @Volatile
+    var isConnected: Boolean = false
+        private set
+
+    // ---------------------------------------------------------------- соединение
+
+    suspend fun connect() {
+        var last: Exception? = null
+        for (url in URLS) {
+            try {
+                open(url)
+                return
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                last = e
+            }
+        }
+        throw last ?: IOException("Не удалось подключиться к Max")
+    }
+
+    private suspend fun open(url: String) {
+        val opened = CompletableDeferred<Unit>()
+        val request = Request.Builder()
+            .url(url)
+            .header("Origin", ORIGIN)
+            .header("User-Agent", USER_AGENT)
+            .build()
+        val ws = http.newWebSocket(request, object : WebSocketListener() {
+            override fun onOpen(webSocket: WebSocket, response: Response) {
+                isConnected = true
+                opened.complete(Unit)
+            }
+
+            override fun onMessage(webSocket: WebSocket, bytes: ByteString) {
+                handle(webSocket, bytes.toByteArray())
+            }
+
+            override fun onClosing(webSocket: WebSocket, code: Int, reason: String) {
+                webSocket.close(1000, null)
+                fail(IOException("Соединение закрыто сервером (код $code, причина: ${reason.ifEmpty { "нет" }})"))
+            }
+
+            override fun onClosed(webSocket: WebSocket, code: Int, reason: String) {
+                fail(IOException("Соединение закрыто (код $code, причина: ${reason.ifEmpty { "нет" }})"))
+            }
+
+            override fun onFailure(webSocket: WebSocket, t: Throwable, response: Response?) {
+                opened.completeExceptionally(t)
+                fail(t)
+            }
+        })
+        socket = ws
+        try {
+            withTimeout(15_000) { opened.await() }
+        } catch (e: TimeoutCancellationException) {
+            ws.cancel()
+            isConnected = false
+            throw IOException("Таймаут подключения к Max")
+        } catch (e: Exception) {
+            ws.cancel()
+            isConnected = false
+            throw e
+        }
+    }
+
+    fun close() {
+        isConnected = false
+        pingJob?.cancel()
+        socket?.close(1000, null)
+        socket = null
+        fail(IOException("Соединение закрыто"))
+        scope.cancel()
+    }
+
+    private fun fail(t: Throwable) {
+        isConnected = false
+        pingJob?.cancel()
+        val error = if (t is Exception) t else IOException(t.message)
+        for (deferred in pending.values) deferred.completeExceptionally(error)
+        pending.clear()
+        for (waiter in fileWaiters.values) waiter.completeExceptionally(error)
+        fileWaiters.clear()
+    }
+
+    // ---------------------------------------------------------------- кадры
+
+    private fun handle(webSocket: WebSocket, data: ByteArray) {
+        val frame = try {
+            Codec.decodeFrame(data)
+        } catch (e: Exception) {
+            return
+        }
+        val payload = frame.payload ?: JSONObject()
+
+        // Серверный ping: отвечаем пустым ответом с тем же seq.
+        if (frame.opcode == OP_PING && frame.cmd == 0) {
+            webSocket.send(Codec.encodeFrame(1, frame.seq, OP_PING, null).toByteString())
+            return
+        }
+
+        if (frame.cmd == 1 || frame.cmd == 3) {
+            val deferred = pending.remove(frame.seq) ?: return
+            if (frame.cmd == 3 || !payload.isNull("error")) {
+                deferred.completeExceptionally(apiError(payload))
+            } else {
+                deferred.complete(payload)
+            }
+            return
+        }
+
+        if (frame.opcode == OP_NOTIF_ATTACH && payload.has("fileId")) {
+            val fileId = payload.optLong("fileId")
+            val waiter = fileWaiters.remove(fileId)
+            if (waiter != null) waiter.complete(Unit) else readyFiles.add(fileId)
+        }
+    }
+
+    private fun apiError(payload: JSONObject): MaxApiException {
+        val code = if (payload.isNull("error")) "unknown" else payload.optString("error", "unknown")
+        var message = ""
+        if (!payload.isNull("localizedMessage")) message = payload.optString("localizedMessage", "")
+        if (message.isEmpty() && !payload.isNull("message")) message = payload.optString("message", "")
+        if (message.isEmpty()) message = code
+        return MaxApiException(code, message)
+    }
+
+    suspend fun request(opcode: Int, payload: JSONObject, timeoutMs: Long = 30_000): JSONObject {
+        val ws = socket
+        if (ws == null || !isConnected) throw IOException("Нет соединения с Max")
+        val id = seq.incrementAndGet() and 0x7FFF
+        val deferred = CompletableDeferred<JSONObject>()
+        pending[id] = deferred
+        val frame = Codec.encodeFrame(0, id, opcode, payload).toByteString()
+        if (!ws.send(frame)) {
+            pending.remove(id)
+            throw IOException("Не удалось отправить запрос")
+        }
+        try {
+            return withTimeout(timeoutMs) { deferred.await() }
+        } catch (e: TimeoutCancellationException) {
+            pending.remove(id)
+            throw IOException("Max не ответил вовремя [операция $opcode]")
+        } catch (e: IOException) {
+            throw IOException("${e.message} [операция $opcode]")
+        } catch (e: MaxApiException) {
+            throw MaxApiException(e.code, "${e.message} [операция $opcode, код ${e.code}]")
+        }
+    }
+
+    // ---------------------------------------------------------------- авторизация
+
+    suspend fun hello() {
+        val userAgent = JSONObject()
+            .put("deviceType", "WEB")
+            .put("locale", "ru")
+            .put("deviceLocale", "ru")
+            .put("osVersion", "Linux")
+            .put("deviceName", "Chrome")
+            .put("headerUserAgent", USER_AGENT)
+            .put("appVersion", APP_VERSION)
+            .put("screen", "1080x1920 1.0x")
+            .put("timezone", TimeZone.getDefault().id)
+            .put("pushDeviceType", "WEBPUSH")
+        request(
+            OP_SESSION_INIT,
+            JSONObject()
+                .put("deviceId", deviceId)
+                .put("userAgent", userAgent)
+                .put("clientSessionId", System.currentTimeMillis()),
+        )
+    }
+
+    /** Запрашивает SMS-код. Возвращает временный токен для [checkCode]. */
+    suspend fun startAuth(phone: String): String {
+        val response = request(
+            OP_AUTH_REQUEST,
+            JSONObject().put("phone", phone).put("type", "START_AUTH"),
+        )
+        return response.optString("token", "").ifEmpty {
+            throw MaxApiException("no.token", "Max не вернул токен подтверждения")
+        }
+    }
+
+    suspend fun checkCode(authToken: String, code: String): CodeResult {
+        val response = request(
+            OP_AUTH,
+            JSONObject()
+                .put("token", authToken)
+                .put("verifyCode", code)
+                .put("authTokenType", "CHECK_CODE"),
+        )
+        val attrs = response.optJSONObject("tokenAttrs")
+        val login = attrs?.optJSONObject("LOGIN")?.optString("token", "").orEmpty()
+        if (login.isNotEmpty()) return CodeResult.Token(login)
+
+        val challenge = response.optJSONObject("passwordChallenge")
+        if (challenge != null) {
+            val trackId = challenge.optString("trackId", "")
+            val hint = if (challenge.isNull("hint")) null else challenge.optString("hint", "")
+            return CodeResult.Password(trackId, hint)
+        }
+        if (attrs?.has("REGISTER") == true) {
+            throw MaxApiException("not.registered", "Этот номер не зарегистрирован в Max")
+        }
+        throw MaxApiException("no.token", "Max не вернул токен входа")
+    }
+
+    suspend fun checkPassword(trackId: String, password: String): String {
+        val response = request(
+            OP_AUTH_CHECK_PASSWORD,
+            JSONObject().put("trackId", trackId).put("password", password),
+        )
+        return response.optJSONObject("tokenAttrs")
+            ?.optJSONObject("LOGIN")
+            ?.optString("token", "")
+            .orEmpty()
+            .ifEmpty { throw MaxApiException("no.token", "Неверный пароль") }
+    }
+
+    /** Вход по сохранённому токену. */
+    suspend fun login(token: String) {
+        try {
+            request(
+                OP_LOGIN,
+                JSONObject()
+                    .put("token", token)
+                    .put("chatsCount", 40)
+                    .put("interactive", true)
+                    .put("chatsSync", 0)
+                    .put("contactsSync", 0)
+                    .put("presenceSync", -1)
+                    .put("draftsSync", 0),
+                60_000,
+            )
+        } catch (e: MaxApiException) {
+            throw AuthException(e.message ?: "Токен отклонён")
+        }
+        startPing()
+    }
+
+    private fun startPing() {
+        pingJob?.cancel()
+        pingJob = scope.launch {
+            while (isActive) {
+                delay(30_000)
+                try {
+                    request(OP_PING, JSONObject().put("interactive", true))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    fail(e)
+                    break
+                }
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- загрузка файла
+
+    /**
+     * Загружает файл на сервер Max и отправляет его сообщением в «Избранное».
+     * Файл уходит как документ, то есть без сжатия и потери качества.
+     */
+    suspend fun sendFileToFavorites(
+        openStream: () -> InputStream,
+        name: String,
+        size: Long,
+        onProgress: (Long) -> Unit,
+    ) {
+        val upload = request(
+            OP_FILE_UPLOAD,
+            JSONObject().put("count", 1).put("type", 0).put("uploaderType", 0).put("profile", false),
+        )
+        val info = upload.optJSONArray("info")?.optJSONObject(0)
+            ?: throw MaxApiException("no.upload", "Max не выдал адрес загрузки")
+        val url = info.getString("url")
+        val fileId = info.getLong("fileId")
+
+        val waiter = CompletableDeferred<Unit>()
+        fileWaiters[fileId] = waiter
+        try {
+            withContext(Dispatchers.IO) { post(url, openStream, name, size, onProgress) }
+            if (readyFiles.remove(fileId)) waiter.complete(Unit)
+            try {
+                withTimeout(90_000) { waiter.await() }
+            } catch (e: TimeoutCancellationException) {
+                // Уведомление не пришло — всё равно пробуем отправить, ниже есть повторы.
+            }
+        } finally {
+            fileWaiters.remove(fileId)
+            readyFiles.remove(fileId)
+        }
+        sendMessage(fileId)
+    }
+
+    private fun post(
+        url: String,
+        openStream: () -> InputStream,
+        name: String,
+        size: Long,
+        onProgress: (Long) -> Unit,
+    ) {
+        val encodedName = URLEncoder.encode(name, "UTF-8").replace("+", "%20")
+        val body = object : RequestBody() {
+            override fun contentType() = "application/octet-stream".toMediaType()
+            override fun contentLength() = size
+            override fun writeTo(sink: BufferedSink) {
+                openStream().use { input ->
+                    val buffer = ByteArray(64 * 1024)
+                    var total = 0L
+                    while (true) {
+                        val n = input.read(buffer)
+                        if (n < 0) break
+                        sink.write(buffer, 0, n)
+                        total += n
+                        onProgress(total)
+                    }
+                }
+            }
+        }
+        val request = Request.Builder()
+            .url(url)
+            .header("Content-Disposition", "attachment; filename=$encodedName")
+            .header("Content-Range", "0-${size - 1}/$size")
+            .post(body)
+            .build()
+        http.newCall(request).execute().use { response ->
+            if (!response.isSuccessful) {
+                throw IOException("Сервер загрузки ответил ${response.code}")
+            }
+        }
+    }
+
+    private suspend fun sendMessage(fileId: Long) {
+        val attach = JSONObject().put("_type", "FILE").put("fileId", fileId)
+        val message = JSONObject()
+            .put("cid", nextCid())
+            .put("elements", JSONArray())
+            .put("attaches", JSONArray().put(attach))
+        val payload = JSONObject()
+            .put("chatId", FAVORITES_CHAT_ID)
+            .put("message", message)
+            .put("notify", false)
+
+        var attempt = 0
+        while (true) {
+            try {
+                request(OP_MSG_SEND, payload)
+                return
+            } catch (e: MaxApiException) {
+                // Файл ещё обрабатывается на стороне Max — подождём и повторим.
+                if (e.code == "attachment.not.ready" && attempt < 10) {
+                    attempt++
+                    delay(2_000)
+                } else {
+                    throw e
+                }
+            }
+        }
+    }
+
+    @Synchronized
+    private fun nextCid(): Long {
+        // cid должен помещаться в int32, поэтому не используем время в миллисекундах.
+        if (lastCid == 0L) lastCid = (System.currentTimeMillis() / 1000) % 1_000_000_000L
+        lastCid += 1
+        return lastCid
+    }
+}

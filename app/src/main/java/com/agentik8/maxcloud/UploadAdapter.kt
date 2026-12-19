@@ -1,0 +1,63 @@
+package com.agentik8.maxcloud
+
+import android.view.LayoutInflater
+import android.view.View
+import android.view.ViewGroup
+import androidx.recyclerview.widget.DiffUtil
+import androidx.recyclerview.widget.ListAdapter
+import androidx.recyclerview.widget.RecyclerView
+import com.agentik8.maxcloud.databinding.ItemUploadBinding
+import java.util.Locale
+
+class UploadAdapter(
+    private val onClick: (UploadItem) -> Unit,
+) : ListAdapter<UploadItem, UploadAdapter.Holder>(Diff) {
+
+    class Holder(val binding: ItemUploadBinding) : RecyclerView.ViewHolder(binding.root)
+
+    override fun onCreateViewHolder(parent: ViewGroup, viewType: Int): Holder =
+        Holder(ItemUploadBinding.inflate(LayoutInflater.from(parent.context), parent, false))
+
+    override fun onBindViewHolder(holder: Holder, position: Int) {
+        val item = getItem(position)
+        val b = holder.binding
+        b.nameText.text = item.name
+        b.infoText.text = when (item.status) {
+            Status.STAGING -> "Подготовка…"
+            Status.QUEUED -> "В очереди · ${formatSize(item.size)}"
+            Status.UPLOADING -> {
+                val percent = if (item.size > 0) (item.sent * 100 / item.size).toInt() else 0
+                "Загрузка $percent% · ${formatSize(item.sent)} из ${formatSize(item.size)}"
+            }
+            Status.DONE -> "✓ В Избранном · ${formatSize(item.size)}"
+            Status.ERROR -> "Ошибка: ${item.error ?: "неизвестная"} · нажмите, чтобы повторить"
+        }
+        val showBar = item.status == Status.UPLOADING || item.status == Status.STAGING
+        b.bar.visibility = if (showBar) View.VISIBLE else View.GONE
+        b.bar.isIndeterminate = item.status == Status.STAGING
+        if (item.status == Status.UPLOADING && item.size > 0) {
+            b.bar.progress = (item.sent * 1000 / item.size).toInt()
+        }
+        holder.itemView.setOnClickListener { onClick(item) }
+    }
+
+    private object Diff : DiffUtil.ItemCallback<UploadItem>() {
+        override fun areItemsTheSame(a: UploadItem, b: UploadItem) = a.id == b.id
+        override fun areContentsTheSame(a: UploadItem, b: UploadItem) = a == b
+    }
+
+    companion object {
+        fun formatSize(bytes: Long): String {
+            if (bytes < 0) return "?"
+            val kb = 1024.0
+            val mb = kb * 1024
+            val gb = mb * 1024
+            return when {
+                bytes >= gb -> String.format(Locale.getDefault(), "%.2f ГБ", bytes / gb)
+                bytes >= mb -> String.format(Locale.getDefault(), "%.1f МБ", bytes / mb)
+                bytes >= kb -> String.format(Locale.getDefault(), "%.0f КБ", bytes / kb)
+                else -> "$bytes Б"
+            }
+        }
+    }
+}

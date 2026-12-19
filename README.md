@@ -1,93 +1,48 @@
-IyBNYXgg0J7QsdC70LDQutC+CgpBbmRyb2lkLdC/0YDQuNC70L7QttC10L3Q
-uNC1LCDQutC+0YLQvtGA0L7QtSDQv9GA0LXQstGA0LDRidCw0LXRgiDRh9Cw
-0YIgKirCq9CY0LfQsdGA0LDQvdC90L7QtcK7Kiog0LIg0LzQtdGB0YHQtdC9
-0LTQttC10YDQtSBNYXgg0LIg0LvQuNGH0L3QvtC1INC+0LHQu9Cw0YfQvdC+
-0LUg0YXRgNCw0L3QuNC70LjRidC1LgrQktGL0LHQtdGA0LjRgtC1INGE0LDQ
-udC70YsgKNC40LvQuCDQvdCw0LbQvNC40YLQtSDCq9Cf0L7QtNC10LvQuNGC
-0YzRgdGPwrsg0LIg0LvRjtCx0L7QvCDQv9GA0LjQu9C+0LbQtdC90LjQuCkg
-4oCUINC+0L3QuCDQt9Cw0LPRgNGD0LfRj9GC0YHRjyDQsiDQmNC30LHRgNCw
-0L3QvdC+0LUg0LrQsNC6INC00L7QutGD0LzQtdC90YLRiywK0LHQtdC3INGB
-0LbQsNGC0LjRjyDQuCDQv9C+0YLQtdGA0Lgg0LrQsNGH0LXRgdGC0LLQsC4g
-0JfQsNCz0YDRg9C30LrQsCDQuNC00ZHRgiDQsiDRhNC+0L3QtSwg0YEg0L/R
-gNC+0LPRgNC10YHRgdC+0Lwg0Lgg0YPQstC10LTQvtC80LvQtdC90LjQtdC8
-LgoKIyMg0JrQsNC6INC/0L7Qu9GD0YfQuNGC0YwgQVBLCgrQodCx0L7RgNC6
-0LAg0LLRi9C/0L7Qu9C90Y/QtdGC0YHRjyDQsNCy0YLQvtC80LDRgtC40YfQ
-tdGB0LrQuCDQsiBHaXRIdWIgQWN0aW9ucyDQv9GA0Lgg0LrQsNC20LTQvtC8
-INC/0YPRiNC1INCyIGBtYWluYDoKCi0g0LPQvtGC0L7QstGL0Lkg0YTQsNC5
-0Lsg0LvQtdC20LjRgiDQsiDRgNCw0LfQtNC10LvQtSAqKlJlbGVhc2VzIOKG
-kiDCq01heENsb3VkIOKAlCDQv9C+0YHQu9C10LTQvdGP0Y8g0YHQsdC+0YDQ
-utCwwrsg4oaSIGBNYXhDbG91ZC5hcGtgKio7Ci0g0LvQuNCx0L4g0LLQviDQ
-stC60LvQsNC00LrQtSAqKkFjdGlvbnMqKiDihpIg0L/QvtGB0LvQtdC00L3Q
-uNC5INC30LDQv9GD0YHQuiDihpIg0LDRgNGC0LXRhNCw0LrRgiBgTWF4Q2xv
-dWQtYXBrYC4KCtCj0YHRgtCw0L3QvtCy0LjRgtC1IEFQSyDQvdCwINGC0LXQ
-u9C10YTQvtC9ICjQv9C+0YLRgNC10LHRg9C10YLRgdGPINGA0LDQt9GA0LXR
-iNC40YLRjCDRg9GB0YLQsNC90L7QstC60YMg0LjQtyDQvdC10LjQt9Cy0LXR
-gdGC0L3Ri9GFINC40YHRgtC+0YfQvdC40LrQvtCyKS4KQVBLINC/0L7QtNC/
-0LjRgdCw0L0g0YHRgtCw0LHQuNC70YzQvdGL0LwgZGVidWct0LrQu9GO0YfQ
-vtC8INC40Lcg0YDQtdC/0L7Qt9C40YLQvtGA0LjRjywg0L/QvtGN0YLQvtC8
-0YMg0L3QvtCy0YvQtSDRgdCx0L7RgNC60Lgg0YHRgtCw0LLRj9GC0YHRjyDQ
-v9C+0LLQtdGA0YUg0YHRgtCw0YDRi9GFLgoK0JvQvtC60LDQu9GM0L3QsNGP
-INGB0LHQvtGA0LrQsDog0L7RgtC60YDRi9GC0Ywg0L/RgNC+0LXQutGCINCy
-IEFuZHJvaWQgU3R1ZGlvINC40LvQuCDQstGL0L/QvtC70L3QuNGC0YwgYGdy
-YWRsZSBhc3NlbWJsZURlYnVnYCAoSkRLIDE3LCBBbmRyb2lkIFNESyAzNCku
-CgojIyDQktGF0L7QtAoKLSAqKtCf0L4g0L3QvtC80LXRgNGDINGC0LXQu9C1
-0YTQvtC90LA6Kiog0LLQstC10LTQuNGC0LUg0L3QvtC80LXRgCwg0LfQsNGC
-0LXQvCDQutC+0LQg0LjQtyBTTVMgKNC/0YDQuCDQvdC10L7QsdGF0L7QtNC4
-0LzQvtGB0YLQuCDigJQg0L/QsNGA0L7Qu9GMINC00LLRg9GF0YTQsNC60YLQ
-vtGA0L3QvtC5INC30LDRidC40YLRiykuCi0gKirQn9C+INGC0L7QutC10L3R
-gzoqKiDQvtGC0LrRgNC+0LnRgtC1IHdlYi5tYXgucnUsINCy0L7QudC00LjR
-gtC1LCDQt9Cw0YLQtdC8IERldlRvb2xzIOKGkiBBcHBsaWNhdGlvbiDihpIg
-TG9jYWwgU3RvcmFnZSDihpIg0LrQu9GO0YcgYF9fb25lbWVfYXV0aGAKICDQ
-uCDQstGB0YLQsNCy0YzRgtC1INC30L3QsNGH0LXQvdC40LUgKNC40LvQuCDR
-gtC+0LvRjNC60L4g0L/QvtC70LUgYHRva2VuYCkuCgrQotC+0LrQtdC9INGF
-0YDQsNC90LjRgtGB0Y8g0LIg0L/RgNC40LLQsNGC0L3QvtC5INC/0LDQv9C6
-0LUg0L/RgNC40LvQvtC20LXQvdC40Y8g0Lgg0LTQsNGR0YIg0L/QvtC70L3R
-i9C5INC00L7RgdGC0YPQvyDQuiDQsNC60LrQsNGD0L3RgtGDIOKAlCDQvdC4
-0LrQvtC80YMg0LXQs9C+INC90LUg0L/QtdGA0LXQtNCw0LLQsNC50YLQtS4K
-CiMjINCa0LDQuiDRjdGC0L4g0YDQsNCx0L7RgtCw0LXRggoK0KMgTWF4INC9
-0LXRgiDQvtGE0LjRhtC40LDQu9GM0L3QvtCz0L4gQVBJINC00LvRjyDQv9C+
-0LvRjNC30L7QstCw0YLQtdC70YzRgdC60LjRhSDQsNC60LrQsNGD0L3RgtC+
-0LIgKEJvdCBBUEkg0L3QtSDQvNC+0LbQtdGCINC/0LjRgdCw0YLRjCDQsiDQ
-u9C40YfQvdC+0LUgwqvQmNC30LHRgNCw0L3QvdC+0LXCuyksCtC/0L7RjdGC
-0L7QvNGDINC/0YDQuNC70L7QttC10L3QuNC1INC40YHQv9C+0LvRjNC30YPQ
-tdGCICoq0L3QtdC+0YTQuNGG0LjQsNC70YzQvdGL0LkgV2ViU29ja2V0LdC/
-0YDQvtGC0L7QutC+0Lsg0LLQtdCxLdCy0LXRgNGB0LjQuCBNYXgqKiAo0L/Q
-viDQvNCw0YLQtdGA0LjQsNC70LDQvCDQv9GA0L7QtdC60YLQsApbUHlNYXhd
-KGh0dHBzOi8vZ2l0aHViLmNvbS9NYXhBcGlUZWFtL1B5TWF4KSk6CgowLiDQ
-otGA0LDQvdGB0L/QvtGA0YI6INCx0LjQvdCw0YDQvdGL0LkgV2ViU29ja2V0
-IGB3c3M6Ly9hcGkub25lbWUucnUvd2Vic29ja2V0YCAo0YEgMTkuMTEuMjAy
-NjsgTWVzc2FnZVBhY2sgKyBMWjQsINC30LDQs9C+0LvQvtCy0L7QuiAxMCDQ
-sdCw0LnRgik7CjEuIGBTRVNTSU9OX0lOSVRgIOKGkiDQstGF0L7QtCDQv9C+
-INGC0L7QutC10L3RgyAoYExPR0lOYCk7CjIuIGBGSUxFX1VQTE9BRGAgKG9w
-Y29kZSA4Nykg4oCUINC/0L7Qu9GD0YfQuNGC0YwgVVJMINC30LDQs9GA0YPQ
-t9C60Lg7CjMuIGBQT1NUYCDRhNCw0LnQu9CwINC90LAg0Y3RgtC+0YIgVVJM
-Owo0LiDQtNC+0LbQtNCw0YLRjNGB0Y8g0YPQstC10LTQvtC80LvQtdC90LjR
-jyBgTk9USUZfQVRUQUNIYCDQuCDQvtGC0L/RgNCw0LLQuNGC0Ywg0YHQvtC+
-0LHRidC10L3QuNC1INGBINCy0LvQvtC20LXQvdC40LXQvCDQsiDRh9Cw0YIg
-YDBgICjRjdGC0L4g0Lgg0LXRgdGC0YwgwqvQmNC30LHRgNCw0L3QvdC+0LXC
-uykuCgrQodC10YDQstC10YDRiyDQt9Cw0LPRgNGD0LfQutC4INC40YHQv9C+
-0LvRjNC30YPRjtGCINGB0LXRgNGC0LjRhNC40LrQsNGCINGA0L7RgdGB0LjQ
-udGB0LrQvtCz0L4g0KPQpiwg0L/QvtGN0YLQvtC80YMg0LrQvtGA0L3QtdCy
-0L7QuSDRgdC10YDRgtC40YTQuNC60LDRgiDQtNC+0LHQsNCy0LvQtdC9INCy
-IGByZXMvcmF3L3Jvb3RjYS5jcnRgLgoKIyMg0JLQsNC20L3QvgoKLSDQn9GA
-0L7RgtC+0LrQvtC7INC90LXQvtGE0LjRhtC40LDQu9GM0L3Ri9C5INC4INC8
-0L7QttC10YIg0LjQt9C80LXQvdC40YLRjNGB0Y8g0LHQtdC3INC/0YDQtdC0
-0YPQv9GA0LXQttC00LXQvdC40Y87INC40YHQv9C+0LvRjNC30L7QstCw0L3Q
-uNC1INC90LXQvtGE0LjRhtC40LDQu9GM0L3Ri9GFINC60LvQuNC10L3RgtC+
-0LIKICDQvNC+0LbQtdGCINC90LUg0YHQvtC+0YLQstC10YLRgdGC0LLQvtCy
-0LDRgtGMINC/0YDQsNCy0LjQu9Cw0Lwg0YHQtdGA0LLQuNGB0LAuINCY0YHQ
-v9C+0LvRjNC30YPQudGC0LUg0L3QsCDRgdCy0L7QuSDRgNC40YHQui4KLSDQ
-ldGB0LvQuCBNYXgg0L/QtdGA0LXRgdGC0LDQvdC10YIg0L/RgNC40L3QuNC8
-0LDRgtGMINCy0YXQvtC0LCDQstC+0LfQvNC+0LbQvdC+LCDQvdGD0LbQvdC+
-INC+0LHQvdC+0LLQuNGC0YwgYEFQUF9WRVJTSU9OYCDQsgogIGBhcHAvc3Jj
-L21haW4vamF2YS9jb20vYWdlbnRpazgvbWF4Y2xvdWQvbWF4L01heENsaWVu
-dC5rdGAgKNGB0LXQudGH0LDRgSAyNi4xMS45KS4KLSDQktGF0L7QtCDQv9C+
-IFNNUyDQsiDQstC10LEt0YDQtdC20LjQvNC1IE1heCDQvNC+0LbQtdGCINC9
-0LUg0L/QvtC00LTQtdGA0LbQuNCy0LDRgtGM0YHRjyDRgdC10YDQstC10YDQ
-vtC8ICjQvtGE0LjRhtC40LDQu9GM0L3QviDQsiDQstC10LHQtSDigJQgUVIg
-0Lgg0YLQvtC60LXQvSk7INGB0LDQvNGL0Lkg0L3QsNC00ZHQttC90YvQuSDR
-gdC/0L7RgdC+0LEg4oCUINCy0YXQvtC0INC/0L4g0YLQvtC60LXQvdGDLgot
-INCh0LrQsNGH0LjQstCw0L3QuNC1INGE0LDQudC70L7QsiDQuNC3INCY0LfQ
-sdGA0LDQvdC90L7Qs9C+INC90LUg0YDQtdCw0LvQuNC30L7QstCw0L3QviDi
-gJQg0YTQsNC50LvRiyDQtNC+0YHRgtGD0L/QvdGLINCyINGB0LDQvNC+0Lwg
-TWF4Lgo=
+# Max Облако
+
+Android-приложение, которое превращает чат **«Избранное»** в мессенджере Max в личное облачное хранилище.
+Выберите файлы (или нажмите «Поделиться» в любом приложении) — они загрузятся в Избранное как документы,
+без сжатия и потери качества. Загрузка идёт в фоне, с прогрессом и уведомлением.
+
+## Как получить APK
+
+Сборка выполняется автоматически в GitHub Actions при каждом пуше в `main`:
+
+- готовый файл лежит в разделе **Releases → «MaxCloud — последняя сборка» → `MaxCloud.apk`**;
+- либо во вкладке **Actions** → последний запуск → артефакт `MaxCloud-apk`.
+
+Установите APK на телефон (потребуется разрешить установку из неизвестных источников).
+APK подписан стабильным debug-ключом из репозитория, поэтому новые сборки ставятся поверх старых.
+
+Локальная сборка: открыть проект в Android Studio или выполнить `gradle assembleDebug` (JDK 17, Android SDK 34).
+
+## Вход
+
+- **По номеру телефона:** введите номер, затем код из SMS (при необходимости — пароль двухфакторной защиты).
+- **По токену:** откройте web.max.ru, войдите, затем DevTools → Application → Local Storage → ключ `__oneme_auth`
+  и вставьте значение (или только поле `token`).
+
+Токен хранится в приватной папке приложения и даёт полный доступ к аккаунту — никому его не передавайте.
+
+## Как это работает
+
+У Max нет официального API для пользовательских аккаунтов (Bot API не может писать в личное «Избранное»),
+поэтому приложение использует **неофициальный WebSocket-протокол веб-версии Max** (по материалам проекта
+[PyMax](https://github.com/MaxApiTeam/PyMax)):
+
+0. Транспорт: бинарный WebSocket `wss://api.oneme.ru/websocket` (с 19.11.2026; MessagePack + LZ4, заголовок 10 байт);
+1. `SESSION_INIT` → вход по токену (`LOGIN`);
+2. `FILE_UPLOAD` (opcode 87) — получить URL загрузки;
+3. `POST` файла на этот URL;
+4. дождаться уведомления `NOTIF_ATTACH` и отправить сообщение с вложением в чат `0` (это и есть «Избранное»).
+
+Серверы загрузки используют сертификат российского УЦ, поэтому корневой сертификат добавлен в `res/raw/rootca.crt`.
+
+## Важно
+
+- Протокол неофициальный и может измениться без предупреждения; использование неофициальных клиентов
+  может не соответствовать правилам сервиса. Используйте на свой риск.
+- Если Max перестанет принимать вход, возможно, нужно обновить `APP_VERSION` в
+  `app/src/main/java/com/agentik8/maxcloud/max/MaxClient.kt` (сейчас 26.11.9).
+- Вход по SMS в веб-режиме Max может не поддерживаться сервером (официально в вебе — QR и токен); самый надёжный способ — вход по токену.
+- Скачивание файлов из Избранного не реализовано — файлы доступны в самом Max.

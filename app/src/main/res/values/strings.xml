@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Max Облако</string>
+
+    <string name="login_title">Вход в Max</string>
+    <string name="login_hint_phone">Номер телефона (+7…)</string>
+    <string name="login_send_code">Получить код</string>
+    <string name="login_hint_code">Код из SMS</string>
+    <string name="login_hint_password">Пароль двухфакторной защиты</string>
+    <string name="login_confirm">Войти</string>
+    <string name="login_token_title">Или войти по токену</string>
+    <string name="login_token_help">Откройте web.max.ru в браузере компьютера, войдите, затем DevTools → Application → Local Storage → ключ __oneme_auth. Вставьте значение целиком или только поле token.</string>
+    <string name="login_hint_token">Токен</string>
+    <string name="login_token_button">Войти по токену</string>
+
+    <string name="main_title">Облако в Избранном</string>
+    <string name="main_subtitle">Файлы загружаются в чат «Избранное» в Max. Можно выбрать файлы здесь или нажать «Поделиться» в любом приложении.</string>
+    <string name="main_pick">Выбрать файлы</string>
+    <string name="main_clear">Очистить</string>
+    <string name="main_logout">Выйти</string>
+    <string name="main_empty">Пока ничего не загружено</string>
+
+    <string name="notif_channel">Загрузка в Избранное</string>
+    <string name="notif_title">Max Облако</string>
+</resources>

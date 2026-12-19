@@ -1,0 +1,162 @@
+package com.agentik8.maxcloud
+
+import android.content.Intent
+import android.os.Bundle
+import android.view.View
+import androidx.appcompat.app.AppCompatActivity
+import androidx.lifecycle.lifecycleScope
+import com.agentik8.maxcloud.databinding.ActivityLoginBinding
+import com.agentik8.maxcloud.max.CodeResult
+import com.agentik8.maxcloud.max.Http
+import com.agentik8.maxcloud.max.MaxClient
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.launch
+import org.json.JSONObject
+
+class LoginActivity : AppCompatActivity() {
+    private lateinit var binding: ActivityLoginBinding
+
+    private var client: MaxClient? = null
+    private var authToken: String? = null
+    private var passwordTrackId: String? = null
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        binding = ActivityLoginBinding.inflate(layoutInflater)
+        setContentView(binding.root)
+
+        binding.sendCodeButton.setOnClickListener { sendCode() }
+        binding.confirmButton.setOnClickListener { confirm() }
+        binding.tokenButton.setOnClickListener { loginWithToken() }
+    }
+
+    override fun onDestroy() {
+        client?.close()
+        client = null
+        super.onDestroy()
+    }
+
+    private fun newClient(): MaxClient = MaxClient(Http.get(applicationContext), Prefs.deviceId)
+
+    private fun launchBusy(block: suspend () -> Unit) {
+        lifecycleScope.launch {
+            setBusy(true)
+            try {
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                binding.statusText.text = e.message ?: e.toString()
+            } finally {
+                setBusy(false)
+            }
+        }
+    }
+
+    private fun setBusy(busy: Boolean) {
+        binding.progress.visibility = if (busy) View.VISIBLE else View.INVISIBLE
+        binding.sendCodeButton.isEnabled = !busy
+        binding.confirmButton.isEnabled = !busy
+        binding.tokenButton.isEnabled = !busy
+    }
+
+    private fun normalizePhone(raw: String): String {
+        var digits = raw.filter { it.isDigit() }
+        if (digits.length == 11 && digits.startsWith("8")) digits = "7" + digits.substring(1)
+        return "+$digits"
+    }
+
+    private fun sendCode() = launchBusy {
+        val phone = normalizePhone(binding.phoneInput.text.toString())
+        if (phone.length < 11) {
+            binding.statusText.text = "Введите номер телефона полностью"
+            return@launchBusy
+        }
+        binding.statusText.text = "Подключаемся к Max…"
+        client?.close()
+        val c = newClient()
+        c.connect()
+        c.hello()
+        authToken = c.startAuth(phone)
+        client = c
+        passwordTrackId = null
+        binding.codeInput.visibility = View.VISIBLE
+        binding.confirmButton.visibility = View.VISIBLE
+        binding.passwordInput.visibility = View.GONE
+        binding.statusText.text = "Код отправлен. Введите его ниже."
+    }
+
+    private fun confirm() = launchBusy {
+        val c = client
+        if (c == null || !c.isConnected) {
+            binding.statusText.text = "Соединение потеряно — запросите код заново"
+            return@launchBusy
+        }
+        val trackId = passwordTrackId
+        if (trackId != null) {
+            val password = binding.passwordInput.text.toString()
+            if (password.isEmpty()) {
+                binding.statusText.text = "Введите пароль"
+                return@launchBusy
+            }
+            finishLogin(c.checkPassword(trackId, password))
+            return@launchBusy
+        }
+
+        val code = binding.codeInput.text.toString().trim()
+        val token = authToken
+        if (code.isEmpty() || token == null) {
+            binding.statusText.text = "Введите код из SMS"
+            return@launchBusy
+        }
+        when (val result = c.checkCode(token, code)) {
+            is CodeResult.Token -> finishLogin(result.value)
+            is CodeResult.Password -> {
+                passwordTrackId = result.trackId
+                binding.passwordInput.visibility = View.VISIBLE
+                binding.statusText.text = "Нужен пароль двухфакторной защиты" +
+                    (result.hint?.takeIf { it.isNotEmpty() }?.let { " (подсказка: $it)" } ?: "")
+            }
+        }
+    }
+
+    private fun loginWithToken() = launchBusy {
+        val token = extractToken(binding.tokenInput.text.toString())
+        if (token.isEmpty()) {
+            binding.statusText.text = "Вставьте токен"
+            return@launchBusy
+        }
+        binding.statusText.text = "Проверяем токен…"
+        val c = newClient()
+        try {
+            c.connect()
+            c.hello()
+            c.login(token)
+        } finally {
+            c.close()
+        }
+        finishLogin(token)
+    }
+
+    /** Принимает либо сам токен, либо JSON из localStorage (`__oneme_auth`) с полем token. */
+    private fun extractToken(raw: String): String {
+        val text = raw.trim().trim('"')
+        if (text.startsWith("{")) {
+            return try {
+                JSONObject(text).optString("token", "")
+            } catch (e: Exception) {
+                ""
+            }
+        }
+        return text
+    }
+
+    private suspend fun finishLogin(token: String) {
+        Prefs.token = token
+        UploadManager.resetClient()
+        client?.close()
+        client = null
+        startActivity(Intent(this, MainActivity::class.java))
+        finish()
+    }
+}
