@@ -32,7 +32,11 @@ class LoginActivity : AppCompatActivity() {
         setContentView(binding.root)
 
         binding.sendCodeButton.setOnClickListener { sendCode() }
-        binding.confirmButton.setOnClickListener { confirm() }
+        binding.confirmButton.setOnClickListener {
+            binding.codeInput.clearFocus()
+            binding.passwordInput.clearFocus()
+            confirm()
+        }
         binding.tokenButton.setOnClickListener { loginWithToken() }
         binding.copyDiagnosticsButton.setOnClickListener { Diagnostics.copy(this) }
         pendingCaptchaPhone = savedInstanceState?.getString(STATE_CAPTCHA_PHONE)
