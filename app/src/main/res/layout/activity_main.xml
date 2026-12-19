@@ -25,29 +25,12 @@
         android:layout_marginTop="12dp"
         android:text="@string/main_pick" />
 
-    <LinearLayout
+    <Button
+        android:id="@+id/logoutButton"
+        style="?attr/materialButtonOutlinedStyle"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:orientation="horizontal">
-
-        <Button
-            android:id="@+id/clearButton"
-            style="?attr/materialButtonOutlinedStyle"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginEnd="4dp"
-            android:layout_weight="1"
-            android:text="@string/main_clear" />
-
-        <Button
-            android:id="@+id/logoutButton"
-            style="?attr/materialButtonOutlinedStyle"
-            android:layout_width="0dp"
-            android:layout_height="wrap_content"
-            android:layout_marginStart="4dp"
-            android:layout_weight="1"
-            android:text="@string/main_logout" />
-    </LinearLayout>
+        android:text="@string/main_logout" />
 
     <Button
         android:id="@+id/copyDiagnosticsButton"
