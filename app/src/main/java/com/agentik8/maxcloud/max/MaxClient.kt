@@ -14,6 +14,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeout
 import okhttp3.MediaType.Companion.toMediaType
+import com.agentik8.maxcloud.Diagnostics
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
@@ -392,13 +393,40 @@ class MaxClient(
                 val type = attach.optString("_type", attach.optString("type"))
                 if (type.equals("FILE", ignoreCase = true)) {
                     val fileId = attach.optLong("fileId")
-                    val name = attach.optString("name", "Файл")
+                    if (files.isEmpty()) Diagnostics.cloudShape = attachShape(attach)
+                    val name = displayName(attach)
                     val size = attach.optLong("size", -1L)
                     if (fileId != 0L) files.add(CloudFile(fileId, messageId, name, size))
                 }
             }
         }
         return files
+    }
+
+    /** Только имена полей вложения (без значений) — для диагностики. */
+    private fun attachShape(attach: JSONObject): String {
+        val names = ArrayList<String>()
+        val keys = attach.keys()
+        while (keys.hasNext()) names.add(keys.next())
+        return names.joinToString(",")
+    }
+
+    /**
+     * Имя файла для списка. Если в поле name лежит не имя, а название типа («АРХИВ», «ДОКУМЕНТ»),
+     * берём другое поле с настоящим именем (с расширением).
+     */
+    private fun displayName(attach: JSONObject): String {
+        val generic = setOf("АРХИВ", "ДОКУМЕНТ", "ФАЙЛ", "ФОТО", "ВИДЕО", "АУДИО", "FILE", "ARCHIVE", "DOCUMENT")
+        val candidates = ArrayList<String>()
+        for (key in listOf("name", "fileName", "filename", "title", "originalName")) {
+            if (!attach.isNull(key)) {
+                val v = attach.optString(key, "").trim()
+                if (v.isNotEmpty()) candidates.add(v)
+            }
+        }
+        val real = candidates.firstOrNull { it.uppercase() !in generic && it.contains('.') }
+            ?: candidates.firstOrNull { it.uppercase() !in generic }
+        return real ?: "Файл без имени"
     }
 
     fun cancelUpload() {
@@ -453,6 +481,9 @@ class MaxClient(
         size: Long,
         onProgress: (Long) -> Unit,
     ) {
+        if (!url.startsWith("https://", ignoreCase = true)) {
+            throw IOException("Сервер выдал небезопасный адрес загрузки")
+        }
         val encodedName = URLEncoder.encode(name, "UTF-8").replace("+", "%20")
         val body = object : RequestBody() {
             override fun contentType() = "application/octet-stream".toMediaType()

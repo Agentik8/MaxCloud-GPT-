@@ -6,6 +6,8 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.ViewGroup
 import android.webkit.CookieManager
+import android.webkit.WebSettings
+import android.webkit.WebStorage
 import android.webkit.JavascriptInterface
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -16,6 +18,10 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
+import androidx.webkit.WebMessageCompat
+import androidx.webkit.WebViewCompat
+import androidx.webkit.WebViewFeature
+import android.view.WindowManager
 
 /**
  * VK ID CAPTCHA displayed inside the app. The page itself performs the challenge;
@@ -24,10 +30,12 @@ import androidx.appcompat.app.AppCompatActivity
 class CaptchaActivity : AppCompatActivity() {
     private var webView: WebView? = null
     private var completed = false
+    private var useMessageListener = false
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
 
         val captchaUrl = intent.getStringExtra(EXTRA_URL).orEmpty()
         if (!isAllowedCaptchaUrl(captchaUrl)) {
@@ -73,9 +81,27 @@ class CaptchaActivity : AppCompatActivity() {
         CookieManager.getInstance().setAcceptThirdPartyCookies(web, true)
         web.settings.javaScriptCanOpenWindowsAutomatically = false
         web.settings.setSupportMultipleWindows(false)
+        // Капче не нужен доступ к файлам и смешанному содержимому.
+        web.settings.allowFileAccess = false
+        web.settings.allowContentAccess = false
+        web.settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
+        if (android.os.Build.VERSION.SDK_INT >= 26) web.settings.safeBrowsingEnabled = true
         web.settings.userAgentString =
             "Mozilla/5.0 (Linux; Android 15) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36"
-        web.addJavascriptInterface(CaptchaBridge(), "AndroidCaptcha")
+        // Предпочитаем мост, который принимает сообщения только от id.vk.ru;
+        // обычный JavascriptInterface доступен любому кадру страницы.
+        useMessageListener = WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)
+        if (useMessageListener) {
+            WebViewCompat.addWebMessageListener(
+                web,
+                "AndroidCaptcha",
+                setOf("https://id.vk.ru"),
+            ) { _, message: WebMessageCompat, _, _, _ ->
+                message.data?.let { deliverToken(it) }
+            }
+        } else {
+            web.addJavascriptInterface(CaptchaBridge(), "AndroidCaptcha")
+        }
         web.webChromeClient = object : WebChromeClient() {
             override fun onProgressChanged(view: WebView?, newProgress: Int) {
                 progress.progress = newProgress
@@ -86,7 +112,7 @@ class CaptchaActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView?, url: String?) {
                 super.onPageFinished(view, url)
                 if (url != null && isTrustedCaptchaPage(url)) {
-                    view?.evaluateJavascript(INTERCEPT_SCRIPT, null)
+                    view?.evaluateJavascript(interceptScript(), null)
                 }
             }
 
@@ -124,25 +150,42 @@ class CaptchaActivity : AppCompatActivity() {
         }
     }
 
+    private fun deliverToken(token: String) {
+        if (token.isBlank() || token.length > 16_384 || token.any { it.isWhitespace() }) return
+        runOnUiThread {
+            if (completed || isFinishing) return@runOnUiThread
+            completed = true
+            setResult(Activity.RESULT_OK, intent.putExtra(EXTRA_TOKEN, token))
+            finish()
+        }
+    }
+
     private inner class CaptchaBridge {
         @JavascriptInterface
         fun onCaptchaSuccess(token: String) {
-            if (token.isBlank() || token.length > 16_384 || token.any { it.isWhitespace() }) return
-            runOnUiThread {
-                if (completed || isFinishing) return@runOnUiThread
-                completed = true
-                setResult(Activity.RESULT_OK, intent.putExtra(EXTRA_TOKEN, token))
-                finish()
-            }
+            deliverToken(token)
         }
+    }
+
+    private fun interceptScript(): String {
+        val send = if (useMessageListener) {
+            "AndroidCaptcha.postMessage(token);"
+        } else {
+            "AndroidCaptcha.onCaptchaSuccess(token);"
+        }
+        return INTERCEPT_SCRIPT.replace("__SEND__", send)
     }
 
     override fun onDestroy() {
         webView?.apply {
             stopLoading()
-            removeJavascriptInterface("AndroidCaptcha")
+            if (!useMessageListener) removeJavascriptInterface("AndroidCaptcha")
             destroy()
         }
+        // Не оставляем cookie и данные VK после проверки.
+        CookieManager.getInstance().removeAllCookies(null)
+        CookieManager.getInstance().flush()
+        WebStorage.getInstance().deleteAllData()
         webView = null
         super.onDestroy()
     }
@@ -161,7 +204,7 @@ class CaptchaActivity : AppCompatActivity() {
                     try {
                         var token = data && data.response && data.response.success_token;
                         if (typeof token === 'string' && token.length > 0) {
-                            AndroidCaptcha.onCaptchaSuccess(token);
+                            __SEND__
                         }
                     } catch (e) {}
                 }

@@ -15,23 +15,26 @@
         android:id="@+id/refreshButton"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
         android:text="Обновить список" />
 
     <ProgressBar
         android:id="@+id/progress"
-        android:layout_width="wrap_content"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_gravity="center_horizontal"
+        android:indeterminate="true"
         android:visibility="gone" />
 
     <TextView
         android:id="@+id/emptyText"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
+        android:gravity="center"
         android:padding="8dp"
-        android:gravity="center" />
+        android:textAppearance="?attr/textAppearanceBodyMedium" />
 
-    <ListView
+    <androidx.recyclerview.widget.RecyclerView
         android:id="@+id/filesList"
         android:layout_width="match_parent"
         android:layout_height="0dp"

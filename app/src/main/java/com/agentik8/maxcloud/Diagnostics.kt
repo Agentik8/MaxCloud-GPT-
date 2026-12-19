@@ -13,6 +13,9 @@ object Diagnostics {
     @Volatile private var lastError: String = "Нет зарегистрированных ошибок"
     @Volatile private var lastOperation: String = "—"
 
+    /** Имена полей вложения из истории «Избранного» (без значений). */
+    @Volatile var cloudShape: String = "—"
+
     fun record(error: Throwable, operation: String = "—") {
         lastOperation = operation
         lastError = buildString {
@@ -38,6 +41,7 @@ object Diagnostics {
             appendLine("Часовой пояс: ${TimeZone.getDefault().id}")
             appendLine("Последняя операция: $lastOperation")
             appendLine("Последняя ошибка: $lastError")
+            appendLine("Поля вложения в облаке: $cloudShape")
             appendLine()
             appendLine("Секретные данные (токен, пароль, SMS-код, телефон) в отчёт не включаются.")
         }

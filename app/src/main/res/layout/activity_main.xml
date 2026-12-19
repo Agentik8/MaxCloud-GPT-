@@ -33,6 +33,13 @@
         android:text="Файлы в облаке" />
 
     <Button
+        android:id="@+id/clearButton"
+        style="?attr/materialButtonOutlinedStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Очистить завершённые" />
+
+    <Button
         android:id="@+id/logoutButton"
         style="?attr/materialButtonOutlinedStyle"
         android:layout_width="match_parent"

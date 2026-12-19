@@ -64,6 +64,13 @@ object UploadManager {
         if (started) return
         started = true
         appContext = context.applicationContext
+        // Остатки временных копий после прошлого запуска больше никому не нужны.
+        scope.launch {
+            try {
+                File(appContext.cacheDir, "staging").deleteRecursively()
+            } catch (ignored: Exception) {
+            }
+        }
         scope.launch {
             for (id in queue) {
                 try {
@@ -86,8 +93,16 @@ object UploadManager {
      */
     fun enqueue(uris: List<Uri>, persist: Boolean) {
         for (uri in uris) {
-            val (name, size) = describe(uri)
             val id = nextId.incrementAndGet()
+            // Принимаем только content://. file:// позволил бы чужому приложению подсунуть путь
+            // к приватным файлам этого приложения (например, к настройкам) и загрузить их.
+            if (uri.scheme != "content") {
+                _items.update {
+                    it + UploadItem(id, uri, "Файл", -1, Status.ERROR, error = "Источник файла не поддерживается")
+                }
+                continue
+            }
+            val (name, size) = describe(uri)
             if (persist) {
                 try {
                     appContext.contentResolver.takePersistableUriPermission(
@@ -155,6 +170,11 @@ object UploadManager {
 
     fun consumeAuthRequired() {
         _authRequired.value = false
+    }
+
+    /** Убирает из списка завершённые и отменённые загрузки; активные и с ошибкой остаются. */
+    fun clearFinished() {
+        _items.update { list -> list.filter { it.isActive || it.status == Status.ERROR } }
     }
 
     fun logout() {

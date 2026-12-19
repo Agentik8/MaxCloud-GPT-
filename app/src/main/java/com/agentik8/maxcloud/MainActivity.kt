@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.view.View
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.IntentCompat
 import androidx.core.content.ContextCompat
@@ -53,10 +54,18 @@ class MainActivity : AppCompatActivity() {
             startActivity(Intent(this, CloudFilesActivity::class.java))
         }
         binding.copyDiagnosticsButton.setOnClickListener { Diagnostics.copy(this) }
+        binding.clearButton.setOnClickListener { UploadManager.clearFinished() }
         binding.logoutButton.setOnClickListener {
-            UploadManager.logout()
-            startActivity(Intent(this, LoginActivity::class.java))
-            finish()
+            AlertDialog.Builder(this)
+                .setTitle("Выйти из аккаунта?")
+                .setMessage("Токен будет удалён с устройства, очередь загрузок очистится.")
+                .setPositiveButton("Выйти") { _, _ ->
+                    UploadManager.logout()
+                    startActivity(Intent(this, LoginActivity::class.java))
+                    finish()
+                }
+                .setNegativeButton("Отмена", null)
+                .show()
         }
 
         if (Build.VERSION.SDK_INT >= 33 &&
