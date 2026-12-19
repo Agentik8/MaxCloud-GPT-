@@ -32,17 +32,6 @@
             android:text="@string/login_send_code" />
 
         <EditText
-            android:id="@+id/captchaTokenInput"
-            android:layout_width="match_parent"
-            android:layout_height="wrap_content"
-            android:layout_marginTop="8dp"
-            android:hint="captchaToken после проверки VK ID (если доступен)"
-            android:importantForAutofill="no"
-            android:inputType="textMultiLine"
-            android:maxLines="3"
-            android:visibility="gone" />
-
-        <EditText
             android:id="@+id/codeInput"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
