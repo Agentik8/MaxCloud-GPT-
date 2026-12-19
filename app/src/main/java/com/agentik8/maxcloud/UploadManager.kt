@@ -69,6 +69,7 @@ object UploadManager {
                 } catch (e: CancellationException) {
                     throw e
                 } catch (e: Exception) {
+                    Diagnostics.record(e, "Очередь загрузки")
                     update(id) { it.copy(status = Status.ERROR, error = e.message ?: e.toString()) }
                 }
             }
@@ -105,6 +106,7 @@ object UploadManager {
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {
+                        Diagnostics.record(e, "Подготовка файла")
                         update(id) { it.copy(status = Status.ERROR, error = e.message ?: e.toString()) }
                     }
                 }
@@ -249,12 +251,14 @@ object UploadManager {
                 _authRequired.value = true
                 return
             } catch (e: MaxApiException) {
+                Diagnostics.record(e, "API Max")
                 update(id) { it.copy(status = Status.ERROR, error = e.message ?: e.code) }
                 return
             } catch (e: Exception) {
                 // Проблема сети: сбрасываем соединение и пробуем ещё раз.
                 resetClient()
                 if (attempt >= 2) {
+                    Diagnostics.record(e, "Загрузка файла")
                     update(id) { it.copy(status = Status.ERROR, error = e.message ?: e.toString()) }
                     return
                 }
