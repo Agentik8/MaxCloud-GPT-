@@ -29,24 +29,32 @@ class CloudFilesActivity : AppCompatActivity() {
                 val files = UploadManager.fetchCloudFiles()
                 val rows = files.map { file ->
                     val ext = file.name.substringAfterLast('.', "").lowercase(Locale.ROOT)
-                    val kind = when (ext) {
-                        "apk" -> "▣ APK"
-                        "png", "jpg", "jpeg", "webp", "gif", "bmp" -> "▧ IMAGE"
-                        "pdf" -> "▤ PDF"
-                        "zip", "rar", "7z" -> "▱ ARCHIVE"
-                        else -> "▤ FILE"
+                    val (icon, kind) = when (ext) {
+                        "apk" -> "▣" to "ПРИЛОЖЕНИЕ"
+                        "png", "jpg", "jpeg", "webp", "gif", "bmp", "heic", "svg" -> "▧" to "ИЗОБРАЖЕНИЕ"
+                        "pdf" -> "▤" to "PDF-ДОКУМЕНТ"
+                        "doc", "docx", "odt", "rtf" -> "▤" to "ТЕКСТОВЫЙ ДОКУМЕНТ"
+                        "xls", "xlsx", "csv", "ods" -> "▦" to "ТАБЛИЦА"
+                        "ppt", "pptx", "odp" -> "▧" to "ПРЕЗЕНТАЦИЯ"
+                        "zip", "rar", "7z", "tar", "gz" -> "▱" to "АРХИВ"
+                        "mp4", "mkv", "avi", "mov", "webm" -> "▶" to "ВИДЕО"
+                        "mp3", "wav", "flac", "ogg", "m4a" -> "♫" to "АУДИО"
+                        "txt", "md", "log" -> "≡" to "ТЕКСТ"
+                        else -> "▤" to (ext.uppercase(Locale.ROOT).ifBlank { "ФАЙЛ" })
                     }
-                    "$kind   ${file.name} · ${UploadAdapter.formatSize(file.size)}"
+                    "$icon  $kind · ${file.name} · ${UploadAdapter.formatSize(file.size)}"
                 }
-                binding.filesList.adapter = ArrayAdapter(
-                    this@CloudFilesActivity,
-                    android.R.layout.simple_list_item_1,
-                    rows,
-                )
+                binding.filesList.adapter = ArrayAdapter(this@CloudFilesActivity, android.R.layout.simple_list_item_1, rows)
+                val knownSize = files.filter { it.size >= 0L }.sumOf { it.size }
+                val unknownSizeCount = files.count { it.size < 0L }
                 binding.emptyText.text = if (files.isEmpty()) {
                     "В «Избранном» пока не найдено файлов"
                 } else {
-                    "Файлов: ${files.size} · тип файла показан слева"
+                    buildString {
+                        append("Файлов: ${files.size} · общий объём: ${UploadAdapter.formatSize(knownSize)}")
+                        if (unknownSizeCount > 0) append(" · размер неизвестен для $unknownSizeCount")
+                        append("\nТип каждого файла определяется по расширению")
+                    }
                 }
                 binding.emptyText.visibility = View.VISIBLE
             } catch (e: Exception) {
