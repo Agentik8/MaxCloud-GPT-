@@ -541,7 +541,7 @@ class MaxClient(
         if (size <= 0L) throw IOException("Некорректный размер файла")
         // A retry starts by asking Max for its confirmed offset. Never assume that
         // locally written bytes reached the server before the connection failed.
-        var offset = if (resumeExistingSession) queryUploadStatus(url, size).nextOffset else 0L
+        var offset = if (resumeExistingSession) queryUploadStatusWithRetry(url, size).nextOffset else 0L
         onProgress(offset)
         var attempts = 0
         while (offset < size) {
@@ -560,8 +560,10 @@ class MaxClient(
                     throw IOException("Не удалось продолжить загрузку после $MAX_RESUME_ATTEMPTS попыток: ${e.message}", e)
                 }
                 // Do not trust local bytes-written: the server may have received more or less.
+                // A temporary outage while checking status must not discard the upload slot.
+                // Retry the same URL; only an explicit 404/410 means the slot has expired.
                 val status = try {
-                    queryUploadStatus(url, size)
+                    queryUploadStatusWithRetry(url, size)
                 } catch (statusError: Exception) {
                     throw IOException("Не удалось получить состояние прерванной загрузки: ${statusError.message}", e)
                 }
@@ -573,6 +575,30 @@ class MaxClient(
                 delay((attempts * 1_000L).coerceAtMost(8_000L))
             }
         }
+    }
+
+    /**
+     * Retry transient status-query failures against the SAME upload URL.
+     * Creating a new upload slot on a timeout/5xx would silently restart from byte zero.
+     */
+    private suspend fun queryUploadStatusWithRetry(url: String, expectedSize: Long): UploadStatus {
+        var lastError: Exception? = null
+        for (attempt in 0 until 6) {
+            try {
+                return queryUploadStatus(url, expectedSize)
+            } catch (e: UploadSessionExpiredException) {
+                throw e
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                lastError = e
+                if (attempt < 5) delay((1_000L shl attempt).coerceAtMost(10_000L))
+            }
+        }
+        throw IOException(
+            "Не удалось проверить позицию загрузки после повторных запросов: ${lastError?.message}",
+            lastError,
+        )
     }
 
     /** GET upload URL: Max returns the confirmed last uploaded byte / offset. */
@@ -602,9 +628,21 @@ class MaxClient(
                 }
             }
 
-            val raw = response.body?.string().orEmpty()
+            val raw = response.body?.string().orEmpty().trim()
             if (raw.isBlank()) throw IOException("Сервер не вернул позицию загрузки")
+            // Some upload gateways return the last accepted byte as plain text.
+            raw.toLongOrNull()?.let { lastByte ->
+                if (lastByte < -1L) throw IOException("Некорректная позиция загрузки")
+                return UploadStatus((lastByte + 1L).coerceIn(0L, expectedSize))
+            }
             val json = try { JSONObject(raw) } catch (e: Exception) {
+                // Also accept a textual Range value in the response body.
+                val match = Regex("(?:bytes[= ]*)?0-(\\d+)", RegexOption.IGNORE_CASE).find(raw)
+                if (match != null) {
+                    val lastByte = match.groupValues[1].toLongOrNull()
+                        ?: throw IOException("Некорректный Range от сервера")
+                    return UploadStatus((lastByte + 1L).coerceAtMost(expectedSize))
+                }
                 throw IOException("Не удалось разобрать состояние загрузки", e)
             }
             val candidates = listOf(json, json.optJSONObject("data"), json.optJSONObject("result"))
