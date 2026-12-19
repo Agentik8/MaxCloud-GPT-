@@ -18,11 +18,26 @@
         android:text="@string/main_subtitle"
         android:textAppearance="?attr/textAppearanceBodySmall" />
 
+    <TextView
+        android:id="@+id/sessionStatus"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_marginTop="8dp"
+        android:text="Сессия не проверена"
+        android:textAppearance="?attr/textAppearanceBodySmall" />
+
+    <Button
+        android:id="@+id/checkSessionButton"
+        style="?attr/materialButtonOutlinedStyle"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:text="Проверить сессию / соединение" />
+
     <Button
         android:id="@+id/pickButton"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="12dp"
+        android:layout_marginTop="8dp"
         android:text="@string/main_pick" />
 
     <Button
