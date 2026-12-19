@@ -461,6 +461,9 @@ class MaxClient(
      */
     private data class UploadStatus(val nextOffset: Long)
 
+/** A resumable upload slot returned by Max; keep it across network retries. */
+data class UploadSession(val url: String, val fileId: Long)
+
     /**
      * Uploads a file using Max resumable upload protocol. The same upload URL is kept
      * after network errors; GET on that URL tells us the last byte accepted by the server.
@@ -469,17 +472,24 @@ class MaxClient(
         openStream: () -> InputStream,
         name: String,
         size: Long,
+        session: UploadSession? = null,
+        onSessionCreated: (UploadSession) -> Unit = {},
         onProgress: (Long) -> Unit,
     ) {
         uploadCancelled = false
-        val upload = request(
-            OP_FILE_UPLOAD,
-            JSONObject().put("count", 1).put("type", 0).put("uploaderType", 0).put("profile", false),
-        )
-        val info = upload.optJSONArray("info")?.optJSONObject(0)
-            ?: throw MaxApiException("no.upload", "Max не выдал адрес загрузки")
-        val url = info.getString("url")
-        val fileId = info.getLong("fileId")
+        // Reuse the same signed URL/fileId after a network interruption. A new slot is
+        // requested only for a genuinely new upload, never for an ordinary retry.
+        val currentSession = session ?: run {
+            val upload = request(
+                OP_FILE_UPLOAD,
+                JSONObject().put("count", 1).put("type", 0).put("uploaderType", 0).put("profile", false),
+            )
+            val info = upload.optJSONArray("info")?.optJSONObject(0)
+                ?: throw MaxApiException("no.upload", "Max не выдал адрес загрузки")
+            UploadSession(info.getString("url"), info.getLong("fileId")).also(onSessionCreated)
+        }
+        val url = currentSession.url
+        val fileId = currentSession.fileId
 
         val waiter = CompletableDeferred<Unit>()
         activeUploadWaiter = waiter
@@ -650,14 +660,14 @@ class MaxClient(
             .header("Content-Disposition", "attachment; filename=$encodedName")
             .header("Content-Length", length.toString())
             // Max's upload endpoint expects the range without the optional "bytes " prefix.
-            .header("Content-Range", "$offset-${offset + length - 1}/$size")
+            .header("Content-Range", "bytes $offset-${offset + length - 1}/$size")
             .post(body)
             .build()
         val call = http.newCall(request)
         activeUploadCall = call
         try {
             call.execute().use { response ->
-                if (response.code != 200 && response.code != 201) {
+                if (!response.isSuccessful) {
                     throw IOException("Сервер загрузки ответил ${response.code}")
                 }
             }
