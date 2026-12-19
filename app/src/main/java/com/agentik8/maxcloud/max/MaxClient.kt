@@ -57,6 +57,9 @@ sealed class CodeResult {
     data class Password(val trackId: String, val hint: String?) : CodeResult()
 }
 
+/** A resumable upload slot returned by Max; keep it across network retries. */
+data class UploadSession(val url: String, val fileId: Long)
+
 /**
  * Минимальный клиент неофициального WebSocket-протокола Max (веб-версия).
  * Официального пользовательского API у Max нет, поэтому протокол может измениться.
@@ -461,9 +464,6 @@ class MaxClient(
      */
     private data class UploadStatus(val nextOffset: Long)
 
-/** A resumable upload slot returned by Max; keep it across network retries. */
-data class UploadSession(val url: String, val fileId: Long)
-
     /**
      * Uploads a file using Max resumable upload protocol. The same upload URL is kept
      * after network errors; GET on that URL tells us the last byte accepted by the server.
@@ -659,7 +659,7 @@ data class UploadSession(val url: String, val fileId: Long)
             .url(url)
             .header("Content-Disposition", "attachment; filename=$encodedName")
             .header("Content-Length", length.toString())
-            // Max's upload endpoint expects the range without the optional "bytes " prefix.
+            // Content-Range uses the standard bytes start-end/total syntax.
             .header("Content-Range", "bytes $offset-${offset + length - 1}/$size")
             .post(body)
             .build()
