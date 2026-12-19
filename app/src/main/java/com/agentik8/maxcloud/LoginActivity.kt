@@ -57,12 +57,12 @@ class LoginActivity : AppCompatActivity() {
     }
 
     private fun errorForUser(error: Exception): String {
-        if (error is MaxApiException && error.code == "captcha.validation-fail") {
-            return "Max отклонил запрос авторизации: требуется CAPTCHA " +
-                "(код captcha.validation-fail, операция 17). Приложение не может пройти " +
-                "проверку CAPTCHA за пользователя. Войдите через официальный сайт " +
-                "https://web.max.ru в браузере, завершите проверку и используйте вход по токену ниже. " +
-                "Не отправляйте токен другим людям."
+        if (error is MaxApiException && error.code.startsWith("captcha.validation-")) {
+            return "Max отклонил проверку CAPTCHA при запросе авторизации " +
+                "(код ${error.code}, операция 17). Повторная отправка запроса не устранит эту ошибку. " +
+                "Войдите на https://web.max.ru через официальный браузер, завершите проверку " +
+                "и, если доступно, используйте вход по токену в приложении. " +
+                "Не передавайте токен другим людям."
         }
         return error.message ?: error.toString()
     }
