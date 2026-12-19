@@ -49,6 +49,9 @@ class MainActivity : AppCompatActivity() {
         binding.list.adapter = adapter
 
         binding.pickButton.setOnClickListener { picker.launch(arrayOf("*/*")) }
+        binding.cloudButton.setOnClickListener {
+            startActivity(Intent(this, CloudFilesActivity::class.java))
+        }
         binding.copyDiagnosticsButton.setOnClickListener { Diagnostics.copy(this) }
         binding.logoutButton.setOnClickListener {
             UploadManager.logout()
