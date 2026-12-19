@@ -2,6 +2,8 @@ package com.agentik8.maxcloud
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.Build
+import android.view.autofill.AutofillManager
 import android.view.View
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
@@ -187,6 +189,12 @@ class LoginActivity : AppCompatActivity() {
                 passwordTrackId = result.trackId
                 binding.codeInput.visibility = View.GONE
                 binding.passwordInput.visibility = View.VISIBLE
+                binding.passwordInput.requestFocus()
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    binding.passwordInput.post {
+                        getSystemService(AutofillManager::class.java)?.requestAutofill(binding.passwordInput)
+                    }
+                }
                 binding.statusText.text = "Нужен пароль двухфакторной защиты" +
                     (result.hint?.takeIf { it.isNotEmpty() }?.let { " (подсказка: $it)" } ?: "")
             }
