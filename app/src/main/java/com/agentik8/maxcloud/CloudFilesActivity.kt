@@ -35,7 +35,11 @@ class CloudFilesActivity : AppCompatActivity() {
                 binding.emptyText.text = if (files.isEmpty()) {
                     "В «Избранном» пока не найдено файлов"
                 } else {
-                    "Файлов: ${files.size}"
+                    // Общий объём: если у части файлов размер неизвестен, показываем «от».
+                    val known = files.filter { it.size >= 0 }
+                    val total = known.sumOf { it.size }
+                    val prefix = if (known.size < files.size) "от " else ""
+                    "Файлов: ${files.size} · Общий объём: $prefix${UploadAdapter.formatSize(total)}"
                 }
                 binding.emptyText.visibility = View.VISIBLE
             } catch (e: CancellationException) {

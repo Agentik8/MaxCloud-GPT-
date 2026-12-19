@@ -3,7 +3,7 @@
     <string name="app_name">Max Облако</string>
 
     <string name="login_title">Вход в Max</string>
-    <string name="login_hint_phone">Номер телефона (+7…)</string>
+    <string name="login_hint_phone">Номер без +7 и 8 (9991234567)</string>
     <string name="login_send_code">Получить код</string>
     <string name="login_hint_code">Код из SMS</string>
     <string name="login_hint_password">Пароль двухфакторной защиты</string>

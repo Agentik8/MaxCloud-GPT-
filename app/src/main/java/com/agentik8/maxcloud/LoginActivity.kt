@@ -127,7 +127,12 @@ class LoginActivity : AppCompatActivity() {
 
     private fun normalizePhone(raw: String): String {
         var digits = raw.filter { it.isDigit() }
-        if (digits.length == 11 && digits.startsWith("8")) digits = "7" + digits.substring(1)
+        // Принимаем номер в любом виде: 9991234567, 89991234567, 79991234567, +7 999 123-45-67.
+        if (digits.length == 10) {
+            digits = "7$digits"
+        } else if (digits.length == 11 && (digits.startsWith("8") || digits.startsWith("7"))) {
+            digits = "7" + digits.substring(1)
+        }
         return "+$digits"
     }
 
