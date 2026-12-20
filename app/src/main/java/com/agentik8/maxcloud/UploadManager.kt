@@ -12,6 +12,7 @@ import com.agentik8.maxcloud.max.MaxClient
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -45,6 +46,7 @@ data class UploadItem(
 
 /** Очередь загрузок: один файл за раз, одно переиспользуемое соединение с Max. */
 object UploadManager {
+    private const val MAX_ATTEMPTS = 6
     private lateinit var appContext: Context
     private var started = false
 
@@ -317,13 +319,15 @@ object UploadManager {
 
         update(id) { it.copy(status = Status.UPLOADING, sent = 0, error = null) }
 
+        val resume = MaxClient.UploadResume()
+        var lastOffset = 0L
         var attempt = 0
         while (true) {
             attempt++
             try {
                 val c = ensureClient()
                 var lastEmit = 0L
-                c.sendFileToFavorites({ openStream(item) }, item.name, item.size) { sent ->
+                c.sendFileToFavorites({ openStream(item) }, item.name, item.size, resume) { sent ->
                     val now = System.currentTimeMillis()
                     if (now - lastEmit > 250 || sent >= item.size) {
                         lastEmit = now
@@ -357,13 +361,20 @@ object UploadManager {
                     update(id) { it.copy(status = Status.CANCELLED, error = null) }
                     return
                 }
-                // Проблема сети: сбрасываем соединение и пробуем ещё раз.
+                // Проблема сети: сбрасываем соединение и докачиваем с того места, где оборвалось.
                 resetClient()
-                if (attempt >= 2) {
+                if (resume.offset > lastOffset) {
+                    // Продвинулись вперёд — обрыв не считаем неудачной попыткой.
+                    lastOffset = resume.offset
+                    attempt = 1
+                }
+                update(id) { it.copy(sent = resume.offset) }
+                if (attempt >= MAX_ATTEMPTS) {
                     Diagnostics.record(e, "Загрузка файла")
                     update(id) { it.copy(status = Status.ERROR, error = e.message ?: e.toString()) }
                     return
                 }
+                delay(2_000L * attempt)
             }
         }
     }

@@ -80,6 +80,7 @@ class MaxClient(
         private const val OP_MSG_SEND = 64
         private const val OP_CHAT_HISTORY = 49
         private const val OP_FILE_UPLOAD = 87
+        private const val CHUNK_SIZE = 4L * 1024 * 1024
         private const val OP_AUTH_CHECK_PASSWORD = 115
         private const val OP_NOTIF_ATTACH = 136
         private const val OP_CAPTCHA_REQUEST = 224
@@ -457,22 +458,29 @@ class MaxClient(
         openStream: () -> InputStream,
         name: String,
         size: Long,
+        resume: UploadResume,
         onProgress: (Long) -> Unit,
     ) {
-        val upload = request(
-            OP_FILE_UPLOAD,
-            JSONObject().put("count", 1).put("type", 0).put("uploaderType", 0).put("profile", false),
-        )
-        val info = upload.optJSONArray("info")?.optJSONObject(0)
-            ?: throw MaxApiException("no.upload", "Max не выдал адрес загрузки")
-        val url = info.getString("url")
-        val fileId = info.getLong("fileId")
+        // Адрес загрузки выдаём один раз: при обрыве продолжаем по нему же, с последнего подтверждённого места.
+        if (resume.url == null) {
+            val upload = request(
+                OP_FILE_UPLOAD,
+                JSONObject().put("count", 1).put("type", 0).put("uploaderType", 0).put("profile", false),
+            )
+            val info = upload.optJSONArray("info")?.optJSONObject(0)
+                ?: throw MaxApiException("no.upload", "Max не выдал адрес загрузки")
+            resume.url = info.getString("url")
+            resume.fileId = info.getLong("fileId")
+            resume.offset = 0L
+        }
+        val url = resume.url!!
+        val fileId = resume.fileId
 
         val waiter = CompletableDeferred<Unit>()
         activeUploadWaiter = waiter
         fileWaiters[fileId] = waiter
         try {
-            withContext(Dispatchers.IO) { post(url, openStream, name, size, onProgress) }
+            withContext(Dispatchers.IO) { post(url, openStream, name, size, resume, onProgress) }
             if (readyFiles.remove(fileId)) waiter.complete(Unit)
             try {
                 withTimeout(90_000) { waiter.await() }
@@ -487,50 +495,91 @@ class MaxClient(
         sendMessage(fileId)
     }
 
+    /**
+     * Состояние докачки одного файла. Живёт, пока файл не загружен: [offset] — сколько байт
+     * сервер уже подтвердил.
+     */
+    class UploadResume {
+        @Volatile var url: String? = null
+        @Volatile var fileId: Long = 0L
+        @Volatile var offset: Long = 0L
+        /** false — сервер не принял частичную загрузку, шлём файл целиком. */
+        @Volatile var chunked: Boolean = true
+
+        fun reset() {
+            url = null
+            fileId = 0L
+            offset = 0L
+        }
+    }
+
     private fun post(
         url: String,
         openStream: () -> InputStream,
         name: String,
         size: Long,
+        resume: UploadResume,
         onProgress: (Long) -> Unit,
     ) {
         if (!url.startsWith("https://", ignoreCase = true)) {
             throw IOException("Сервер выдал небезопасный адрес загрузки")
         }
         val encodedName = URLEncoder.encode(name, "UTF-8").replace("+", "%20")
-        val body = object : RequestBody() {
-            override fun contentType() = "application/octet-stream".toMediaType()
-            override fun contentLength() = size
-            override fun writeTo(sink: BufferedSink) {
-                openStream().use { input ->
-                    val buffer = ByteArray(64 * 1024)
-                    var total = 0L
-                    while (true) {
-                        val n = input.read(buffer)
-                        if (n < 0) break
-                        sink.write(buffer, 0, n)
-                        total += n
-                        onProgress(total)
+        while (resume.offset < size) {
+            val start = resume.offset
+            val length = if (resume.chunked) minOf(CHUNK_SIZE, size - start) else size - start
+            val end = start + length - 1
+            val body = object : RequestBody() {
+                override fun contentType() = "application/octet-stream".toMediaType()
+                override fun contentLength() = length
+                override fun writeTo(sink: BufferedSink) {
+                    openStream().use { input ->
+                        var toSkip = start
+                        while (toSkip > 0) {
+                            val skipped = input.skip(toSkip)
+                            if (skipped <= 0) {
+                                if (input.read() < 0) throw IOException("Файл закончился раньше времени")
+                                toSkip--
+                            } else {
+                                toSkip -= skipped
+                            }
+                        }
+                        val buffer = ByteArray(64 * 1024)
+                        var sent = 0L
+                        while (sent < length) {
+                            val n = input.read(buffer, 0, minOf(buffer.size.toLong(), length - sent).toInt())
+                            if (n < 0) throw IOException("Файл закончился раньше времени")
+                            sink.write(buffer, 0, n)
+                            sent += n
+                            onProgress(start + sent)
+                        }
                     }
                 }
             }
-        }
-        val request = Request.Builder()
-            .url(url)
-            .header("Content-Disposition", "attachment; filename=$encodedName")
-            .header("Content-Range", "0-${size - 1}/$size")
-            .post(body)
-            .build()
-        val call = http.newCall(request)
-        activeUploadCall = call
-        try {
-            call.execute().use { response ->
-                if (!response.isSuccessful) {
-                    throw IOException("Сервер загрузки ответил ${response.code}")
+            val request = Request.Builder()
+                .url(url)
+                .header("Content-Disposition", "attachment; filename=$encodedName")
+                .header("Content-Range", "$start-$end/$size")
+                .post(body)
+                .build()
+            val call = http.newCall(request)
+            activeUploadCall = call
+            try {
+                call.execute().use { response ->
+                    if (!response.isSuccessful) {
+                        val code = response.code
+                        if (resume.chunked && start == 0L && size > CHUNK_SIZE && code in 400..499) {
+                            // Сервер не понимает частичную загрузку — дальше шлём целиком.
+                            resume.chunked = false
+                        }
+                        if (code == 404 || code == 410) resume.reset()
+                        throw IOException("Сервер загрузки ответил $code")
+                    }
                 }
+            } finally {
+                if (activeUploadCall === call) activeUploadCall = null
             }
-        } finally {
-            if (activeUploadCall === call) activeUploadCall = null
+            resume.offset = end + 1
         }
     }
 
